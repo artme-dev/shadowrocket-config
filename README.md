@@ -40,4 +40,4 @@ uv run build.py --dry-run  # только собрать в out/
 ## История
 
 - Из Новосибирска в public не работали: lt-global1, pl-global2, nl-global1, no-global0 (заменены на uk, fr, bg, ro).
-- Shadowrocket не принимал подписку без `proxy-groups` («Invalid url config») — поэтому в файле есть группа.
+- Первая версия (без `proxy-groups`) давала в Shadowrocket «Invalid url config». После добавления группы и перехода на `sub://`-ссылку заработало; что именно помогло — не выяснено.
