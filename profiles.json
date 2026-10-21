@@ -1,0 +1,34 @@
+{
+  "artem-public": {
+    "title": "artem-public",
+    "gist": null,
+    "servers": [
+      "fi-global1",
+      "lv-global0",
+      "uk-global1",
+      "fr-global1",
+      "de-global1",
+      "bg-global2",
+      "se-global2",
+      "ro-global4",
+      "ch-global1",
+      "us-lv-GlobalCDN2"
+    ]
+  },
+  "artem-personal": {
+    "title": "artem-personal",
+    "gist": null,
+    "servers": [
+      "us-lv-GlobalCDN2",
+      "us-dal-GlobalCDN1",
+      "us-slc-global1",
+      "us-nyc-global1",
+      "us-nyc-global2",
+      "us-nyc-global3",
+      "us-nyc-GlobalCDN1",
+      "us-lv-hysteria1",
+      "us-slc-hysteria1",
+      "us-slc-hysteria2"
+    ]
+  }
+}
