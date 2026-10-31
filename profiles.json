@@ -12,7 +12,17 @@
       "se-global2",
       "ro-global4",
       "ch-global1",
-      "us-lv-GlobalCDN2"
+      "us-lv-GlobalCDN2",
+      "blanc:Франкфурт-на-Майне",
+      "blanc:Амстердам",
+      "blanc:Стокгольм",
+      "blanc:Оулу",
+      "blanc:Варшава",
+      "blanc:Лондон",
+      "blanc:Вена",
+      "blanc:Стамбул",
+      "blanc:Алматы",
+      "blanc:Нью-Йорк"
     ]
   },
   "artem-personal": {
@@ -20,15 +30,11 @@
     "gist": null,
     "servers": [
       "us-lv-GlobalCDN2",
-      "us-dal-GlobalCDN1",
-      "us-slc-global1",
-      "us-nyc-global1",
-      "us-nyc-global2",
-      "us-nyc-global3",
-      "us-nyc-GlobalCDN1",
+      "us-nyc-global4",
       "us-lv-hysteria1",
-      "us-slc-hysteria1",
-      "us-slc-hysteria2"
+      "blanc:Алматы",
+      "blanc:Нью-Йорк",
+      "blanc:Франкфурт-на-Майне"
     ]
   }
 }
