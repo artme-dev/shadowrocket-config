@@ -125,3 +125,22 @@ certificate and HTTP 200. This is evidence of destination rewriting based
 on SNI and explains why an unrelated cover name can break Seattle Reality.
 Next pilot an encrypted Shadowsocks listener on the Seattle host behind
 Blanc. Verify its office egress, HTTPS and UDP through the full chain.
+
+### Seattle Reality with a split ClientHello
+
+A sequential Mac Wi-Fi test used Xray for Seattle Reality and sing-box bound
+to en0 for the first hop. With the original Apple SNI, a loopback TCP relay
+read the first TLS handshake record and emitted two TLS records in its place.
+Both retained the original record type and version, with recalculated record
+lengths. The first contained the first three payload bytes; after 650 ms the
+second contained the remainder. Subsequent bytes passed through unchanged.
+The relay always requested the numeric office endpoint via the selected hop.
+
+Direct, Blanc Zurich and Durev US each returned the expected office address
+on three HTTPS traces (Cloudflare, OpenAI API and Anthropic API) in split
+mode. With the unmodified record only the direct control passed. Omitting
+SNI or using apple.com failed the first probe on all three routes.
+The earlier sing-box fragmentation flag alone also failed in its test.
+These results apply to the explicit record split. Native Shadowrocket
+Proxy Pass, UDP, voice and sustained performance remain to be tested.
+Private report on the Mac: `out/seattle-smoke/client-combinations.json`.
