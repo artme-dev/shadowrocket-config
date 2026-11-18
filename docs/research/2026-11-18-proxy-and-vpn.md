@@ -1,5 +1,8 @@
 # Selection of a fixed ISP exit and first-hop VPN
 
+The [handoff](../HANDOFF.md) records the current routing decisions. This file
+keeps the ISP comparison and office exit research.
+
 Research date: 18 November 2026. Product statements below come from vendor
 documentation. These candidates have not been tested in our Shadowrocket chain.
 The current IPRoyal results are in the [incident log](../incidents/2026-11-18-iproyal.md).
@@ -103,3 +106,22 @@ sends the password in cleartext. [SOCKS5 authentication](https://datatracker.iet
 The current profile builder assumes SOCKS5 for ISP exits, so pilot
 with a separate Shadowrocket profile first. Update builder validation
 and the expected guard IP only when migrating to the office address.
+
+### Seattle VLESS chain pilot
+
+On 18 November, an isolated sing-box client on the Mac reached the expected
+office IPv4 directly over VLESS Reality and through Xeovo New York
+(VLESS WebSocket). The Xeovo chain passed eight HTTPS traces across Cloudflare,
+ChatGPT, OpenAI API and Anthropic API, as well as STUN on UDP ports 3478 and
+19302. The UDP/443 probe timed out. Xeovo was a diagnostic control and is
+excluded from the proposed route. Nine Blanc entries passed their standalone
+HTTPS controls, but all 45 HTTPS attempts through Blanc to the Seattle Reality
+endpoint failed at Reality verification.
+
+A follow-up requested the numeric Seattle address on port 443 and sent
+`example.com` as TLS SNI. Direct TLS failed hostname verification. Blanc
+Zurich, Almaty and Amsterdam each returned a verified `example.com`
+certificate and HTTP 200. This is evidence of destination rewriting based
+on SNI and explains why an unrelated cover name can break Seattle Reality.
+Next pilot an encrypted Shadowsocks listener on the Seattle host behind
+Blanc. Verify its office egress, HTTPS and UDP through the full chain.

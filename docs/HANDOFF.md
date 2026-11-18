@@ -1,59 +1,77 @@
-# Handoff for the next session
+# Shadowrocket — состояние на 18 ноября 2026
 
-## What this setup is for
+## Что оставляем
 
-OpenAI and Claude should keep their assigned ISP exit as the first-hop VPN changes.
-The user wants to keep and renew that address, including during recovery where the
-provider can preserve it. They prefer a temporary outage to an automatic IP change.
-Ordinary proxied traffic uses the first-hop VPN alone. Existing DIRECT rules apply.
-The Mac and iPhone use one personal Shadowrocket profile. The family receives a
-separate servers-only subscription.
+OpenAI и Claude должны видеть закреплённый выходной IP. Если цепочка недоступна,
+эти категории блокируются. Обычный проксируемый трафик идёт через VPN, а
+исключения DIRECT действуют по правилам профиля. Персональный профиль общий для
+Mac и iPhone. Семейная подписка с серверами распространяется отдельно.
 
-## Where to work
-
-| Item | Location |
+| Маршрут | Решение и основание |
 | --- | --- |
-| Desired entries, priority and ISP mapping | [personal/artme.json](../personal/artme.json) |
-| Base rules and personal build | [artme.conf](../artme.conf), [personal profile guide](../personal/README.md) |
-| Build and semantic checks | [assemble_artme.py](../tools/assemble_artme.py), [validate_artme.py](../tools/validate_artme.py) |
-| Repeatable ISP smoke check | [Diagnostics](incidents/README.md#повторить-проверку-isp) |
-| Watcher and PF kill switch | [mac-guards](../mac-guards/README.md) |
-| Read-only Mac status app | [AI Network](../mac-status/README.md) |
-| Acceptance tests and design history | [Network lab](network-lab/README.md) |
-| Operational incidents | [Incident index](incidents/README.md) |
-| ISP alternatives and Seattle office exit | [ISP and office research](research/2026-11-18-proxy-and-vpn.md) |
-| Stealth VPN criteria and current Xeovo screen | [VPN research](research/2026-11-18-stealth-vpn.md) |
+| Blanc Zurich → IPRoyal | Основной кандидат для AI. В последних сопоставимых тестах 6/6 HTTPS и 2/2 загрузки по 1 МБ. Ранее были таймауты, поэтому устойчивость в реальном профиле ещё надо подтвердить. |
+| Durev US → IPRoyal | Ручной резерв. В коротком прогоне 9/9 HTTPS и 2/2 загрузки по 1 МБ, выход IPRoyal совпал с ожидаемым. Сам узел Durev US сменил исходящий IP за серию. |
+| Durev UK → IPRoyal | В профиль не включаем. В последовательном сравнении часть запросов падала даже при проверке UK без IPRoyal. |
+| Xeovo | Решили исключить из следующей рабочей сборки. Старые узлы ещё числятся в исходниках. Отмена продления не подтверждена. |
+| Blanc → офис в Сиэтле | Отложили до появления зашифрованного Shadowsocks-входа. Seattle VLESS Reality работает напрямую. Через Blanc текущая ссылка не проходит Reality, а контроль показал перенаправление по TLS-имени. |
 
-The generated personal profile, its subscription URL and credentials live in
-ignored local files. Get the publication target from `personal/publish.local.json`
-and the URL from `out/artme-url.txt`. The default output file is `out/artme.conf`.
-Keep these on the Mac or in a private transfer if moving to a different machine.
-A session on this same workspace can read them directly. Subscription refresh is
-manual, as agreed.
+Лимит текущего IPRoyal — четыре входящих со стороны VPN публичных адреса. Один
+выбранный VPN-узел может отдавать несколько IP. Cloudflare видел 12 адресов за
+20 запросов через Amsterdam и два через Zurich. Эти выборки не устанавливают,
+что именно IPRoyal считал одновременно активным при конкретном обрыве. Пока
+оставляем резерв ручным и не расширяем автоматическую ротацию для AI.
 
-## Current state recorded on 18 November 2026
+## Что фактически есть в профиле и на Mac
 
-- The last verified personal publication was the 11 November AUTO priority
-  change in `8e39e9d`. Amsterdam and Almaty lead the fallback order. AUTO tests
-  entry reachability and does not measure latency through the complete ISP chain.
-- The current IPRoyal incident is [documented separately](incidents/2026-11-18-iproyal.md).
-  Support has requested alternate-port tests and a configuration screenshot.
-  The conversation has no confirmed repair or confirmation that the screenshot
-  was sent.
-- Shadowrocket was connected. The last screen inspection showed **Global
-  Routing = Proxy** with a Blanc New York node. Personal rules require **Config**.
-  Recheck the live settings before interpreting AI exit tests.
-- The watcher `com.local.ai-watch` was explicitly disabled and unloaded at the
-  user's request. The user reported disabling the kill switch during diagnosis.
-  On recheck, `com.local.artme-ai-guard` was registered and enabled in launchd.
-  That verifies job registration only. Live PF enforcement was not audited.
-  Treat guard rearming as a distinct operation after verifying the AI route.
-- At handoff creation, the working tree had a separate local DIRECT edit for
-  DeepSeek and OpenCode in the base `artme.conf`. It was deliberately kept
-  outside the documentation and tooling commits. Recheck before rebuilding or
-  publishing, since the builder reads the working copy of the base rules.
+- `personal/artme.json` и сохранённая сборка пока содержат смешанный AUTO-пул
+  Blanc и Xeovo. Приоритет по-прежнему начинается с Amsterdam и Almaty.
+  Последняя подтверждённая приватная публикация зафиксирована 11 ноября при
+  смене приоритета AUTO в `8e39e9d`.
+  Решения о Zurich и Durev US ещё не перенесены в сборщик, приватную публикацию
+  или устройства. Проверка AUTO оценивает доступность входа, а AI зависит
+  от всей цепочки до IPRoyal.
+- На Mac при последней проверке виден VPN-интерфейс. Какая конфигурация активна
+  сейчас, не проверялось. На последнем осмотре окна был **Global Routing = Proxy**.
+  Для проверки правил персонального профиля нужен **Global Routing = Config**.
+- Watcher `com.local.ai-watch` не загружен в пользовательском launchd.
+  Системное задание `com.local.artme-ai-guard` зарегистрировано. Его регистрация
+  не подтверждает действующие правила PF, которые в этом проходе не проверяли.
+- В корневом `artme.conf` есть отдельная локальная правка DIRECT для DeepSeek и
+  OpenCode. Перед пересборкой её нужно учесть, поскольку сборщик читает рабочую
+  копию файла.
 
-Continue by comparing the current IPRoyal port with the recorded baseline. If
-support repairs the node, use fresh checks through the actual personal Config on
-Mac and iPhone to verify the original exit and practical response times. Verify
-voice separately from HTTPS and only then review rearming the Mac protection.
+Новые результаты получены изолированными клиентами на Mac по Wi‑Fi. На телефоне
+проверяли прежний вариант профиля. Для новой схемы ещё нужны проверки Durev US,
+мобильной сети и голоса в Shadowrocket.
+
+## Порядок продолжения
+
+1. Подготовить отдельную персональную сборку с Zurich для AI и ручным резервом
+   Durev US. При переходе убрать Xeovo из нового пула. Сохранить IPRoyal, REJECT
+   при отказе, правила DIRECT и отдельную семейную ссылку.
+2. В Shadowrocket проверить обе цепочки отдельно, в режиме Config. Сверить
+   назначенный IP на OpenAI и Claude, выполнить несколько последовательных
+   запросов и небольших загрузок. На iPhone проверить Wi‑Fi, мобильную сеть и
+   голос. Решение о публикации рабочей версии принимать по этому прогону.
+3. После проверки маршрутов отдельно проверить PF и решить вопрос с повторным
+   включением watcher. К офисному выходу вернуться, когда в Сиэтле будет
+   готов зашифрованный Shadowsocks-вход.
+
+## Где искать подробности
+
+| Задача | Файл |
+| --- | --- |
+| Сборка, установка, проверочные сайты и откат | [Персональный профиль](../personal/README.md), [настройки](../personal/artme.json), [база правил](../artme.conf) |
+| Причины и хронология сбоев | [Инцидент IPRoyal](incidents/2026-11-18-iproyal.md), [журнал и команда диагностики](incidents/README.md) |
+| Сравнение Blanc, Durev и других входов | [Исследование VPN](research/2026-11-18-stealth-vpn.md) |
+| Альтернативы IPRoyal и офисный выход | [Исследование выходов](research/2026-11-18-proxy-and-vpn.md) |
+| Защита и приложение на Mac | [Watcher и PF](../mac-guards/README.md), [AI Network](../mac-status/README.md) |
+| Ранние тесты, голос и UDP | [Архив сетевых проверок](network-lab/README.md) |
+
+Локальные отчёты последних сравнений лежат в `out/durev-pilot/`
+(`durev-blanc-iproyal-sequential.json`, `durev-us-pilot.json`) и
+`out/seattle-smoke/` (`blanc-chains.json`, `blanc-tls-target.json`).
+Приватная ссылка на персональный профиль хранится в `out/artme-url.txt`,
+полная сборка — в `out/artme.conf`. Эти файлы и реквизиты из `personal/*.local.json`
+игнорируются Git. Запись в Git, приватная публикация и обновление профиля на
+устройствах выполняются отдельно.

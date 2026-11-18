@@ -1,5 +1,8 @@
 # Stealth VPN shortlist for the current access network
 
+The [handoff](../HANDOFF.md) records the current routing decisions. This file
+keeps candidate research and measurement history.
+
 This research covers the first hop. The office exit and commercial fixed ISP
 comparison are in [ISP and office research](2026-11-18-proxy-and-vpn.md).
 
@@ -72,7 +75,7 @@ and `xeovo-current-source.private.json`. Never commit the source snapshot.
 
 Follow-up research checked the exact subscription or export available for
 third-party clients. The ordering below supersedes the earlier candidate order.
-These are pilot candidates, with no local tunnel results yet.
+Entries without a recorded pilot still need local tunnel checks.
 
 | Pilot order | Service | Shadowrocket and protocol evidence | Trial and caveats |
 | --- | --- | --- | --- |
@@ -81,6 +84,7 @@ These are pilot candidates, with no local tunnel results yet.
 | 3 | RuSolv | VLESS Reality subscription for external clients, raw VLESS export is documented. Shadowrocket-specific import is not documented for this plan. [FAQ](https://rusolv.com/docs/faq) | Free VLESS: 10 GB/month, one device and free-tier locations. Start RUB 199/month for two devices. Confirm raw node or ordinary feed imports. [Plans](https://rusolv.com/) |
 | 4 | WBVLESS | Vendor publishes a Shadowrocket subscription guide but asks buyers to verify the exact feed in their client version. [Guide](https://wbvless.com/apps/shadowrocket/) | Free day with 10 GB, then RUB 50/week or RUB 189/month, three devices on the paid standard plan. Verify the transport actually offered in the trial feed. |
 | 5 | Liberty VPN | Vendor documents its own subscription import in Shadowrocket on iPhone/iPad. [Import](https://proxyliberty.com/instructions/apple-tv/) | Personal list price USD 6.99/month. Trial terms vary by account. Confirm Mac import and the transport used by its feed. [Plans](https://proxyliberty.com/us/) |
+| Conditional | Durev VPN | The vendor documents an exportable VLESS subscription and recommends Backup Key 2 for Apple platforms. Its guides cover Happ, Incy and Karing. Shadowrocket import and refresh remain unverified. [Apple guide](https://typeline.online/@durevpn/macos-happ-87d6d7fesf42) · [Backup key](https://typeline.online/@durevpn/2key-87vevaehe6bg) | The offer describes a one-day trial without renewal. Lite lists 250 GB base traffic and up to five concurrent devices. The offer names NOVAPAY in Kyrgyzstan, while the home page lists CIT in Kazakhstan. [Terms](https://durevpn.com/ru/terms-and-conditions) · [Home page](https://durevpn.com/ru) |
 | Conditional | Red Shield | Exportable manual VLESS/XTLS-Reality; native app's RedLink is a separate path. [Manual VLESS](https://redshieldvpn.com/ru/help/vpn_on_linux/vless_ubuntu_debian_gui) | Vendor recommends its app over manual configs in countries with VPN filtering. Buy only after confirming the exact manual path suits the intended client. [Support FAQ](https://redshieldvpn.com/en/help/faq/service) |
 | Separate app backup | Amnezia Premium | Vendor offers VLESS Reality in its app. Its Premium dashboard documents downloadable AmneziaWG configs and a supported-client list. The generic alternative-client guide for XRay starts with a self-hosted server. [Premium dashboard](https://docs.amnezia.org/documentation/instructions/personal_dashboard/#configuration-files) · [Alternative clients](https://docs.amnezia.org/documentation/alternative-clients/) | No supported Premium Reality export into Shadowrocket confirmed. Do not count it as a drop-in fixture for this profile. |
 
@@ -89,6 +93,52 @@ documents that filtering varies by network and protocol, but its website
 measurements cannot establish VPN tunnel performance. [Freedom Checker](https://freedomchecker.ateo.digital/en/)
 describes regional physical probes, including Novosibirsk. Use those as leads
 only, because their probe access network and credentials may differ from ours.
+
+The [18 November 2026, 14:01 MSK snapshot](https://freedomchecker.ateo.digital/en/status/)
+reported Durev working on Rostelecom in Siberia. The Siberia table did not have
+mobile results. The European Russia probe reported failures on MegaFon, MTS and
+Beeline. This measures reachability through the VPN at that time. Shadowrocket
+compatibility, local stability, and the IPRoyal chain still need a pilot.
+
+### Durev pilot on Mac Wi-Fi
+
+The live subscription returned 47 VLESS nodes in a Base64 URI list after an
+HTTPS redirect. Five WebSocket nodes each passed eight Cloudflare HTTPS
+requests through sing-box. Four of five XHTTP nodes passed four of four
+through Xray; Germany passed three of four. Single 10 MB downloads including
+connection setup measured 66.6 Mbps on UK WebSocket, 84.6 Mbps on Finland
+XHTTP and 29.2 Mbps on the Blanc Zurich control. Per-node UK and US WebSocket
+egress each stayed on one IP in eight checks, while Auto 2 used six. This
+short sample does not establish a fixed IP. Seattle Reality failed in all
+30 HTTPS attempts across the ten Durev paths; direct Seattle controls passed
+in both clients. Pending checks include native Shadowrocket, cellular, UDP
+and the IPRoyal chain.
+
+The follow-up matched Durev UK against Blanc Zurich. Both passed ten of ten
+Cloudflare traces, with median first-byte times of 0.49 s and 0.63 s. Durev
+UK failed three Cloudflare downloads in the first run, then completed a
+Cloudflare retry and a Hetzner 10 MB range download at 62 and 43 Mbps. Blanc
+completed every matched download at 26–31 Mbps. Durev UK through IPRoyal
+returned the assigned IP on its first six HTTPS checks, then failed six
+consecutive SOCKS connections with EOF. All three 1 MB downloads failed.
+Both STUN targets timed out with or without the IPRoyal hop. No provider
+policy rejection was recorded, and the cause of the EOFs is unconfirmed.
+
+A strictly sequential follow-up used the same IPRoyal endpoint and targets
+in Durev, Blanc, Blanc, Durev blocks. Durev failed its first standalone
+Cloudflare controls and all first-block ISP requests, then passed every
+last-block check. Blanc passed both blocks, including six of six HTTPS
+traces and two of two 1 MB downloads through IPRoyal. Every successful
+chain trace returned the same ISP IP. This points to an intermittent problem
+on the tested Durev path during the run. It does not identify the exact
+network component responsible.
+
+The Durev US WebSocket alternative passed six of six standalone HTTPS
+checks and completed a 10 MB download at 36.4 Mbps. Its standalone egress
+changed between two public IPs during the run. Its IPRoyal chain passed
+nine of nine HTTPS checks with the assigned IP and two of two 1 MB
+downloads. US is a backup candidate. The short run leaves long-term
+stability and the IPRoyal source-address budget unverified.
 
 Pilot two different providers in separate profiles. Confirm import of at least
 two endpoints per provider, check Wi-Fi and cellular independently, and repeat
