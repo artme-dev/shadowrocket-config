@@ -91,9 +91,14 @@ def validate_body(body, settings, voice, base):
     require(groups['AUTO'][0] == 'fallback', 'Entry selection must preserve fallback priority')
     require(graph['AUTO'] == settings['rotation']['priority'], 'Fallback order differs from settings')
     require(graph['artem-personal'] == ['AUTO', *[n['name'] for n in settings['servers']]], 'Entry selector differs from settings')
+    parent = 'artem-personal'
+    if 'isp_entries' in settings:
+        parent = 'ISP-ENTRY'
+        members = settings['isp_entries']
+        require(groups[parent] == ['select', *members, 'policy-select-name=' + members[0]], 'Wrong manual ISP parents')
     for route in ('OPENAI','CLAUDE'):
         require(set(graph[route]) == {'ISP-'+route,'REJECT'}, 'AI group permits a different exit')
-        require(graph['ISP-'+route] == ['artem-personal'], 'AI exit has wrong entry group')
+        require(graph['ISP-'+route] == [parent], 'AI exit has wrong entry group')
     rules = sections['Rule']
     for line in rules:
         require(not line.startswith('RULE-SET,'), 'External rule dependency remains')
@@ -131,8 +136,9 @@ def main():
     parser.add_argument('--config',type=Path,default=root/'out/artme.conf')
     parser.add_argument('--settings',type=Path,default=root/'personal/artme.json')
     parser.add_argument('--voice',type=Path,required=True)
+    parser.add_argument('--base', type=Path, default=root/'artme.conf')
     args = parser.parse_args()
-    report = validate_body(args.config.read_text(),json.loads(args.settings.read_text()),json.loads(args.voice.read_text()),(root/'artme.conf').read_text())
+    report = validate_body(args.config.read_text(),json.loads(args.settings.read_text()),json.loads(args.voice.read_text()),args.base.read_text())
     print(json.dumps({'semantic_validation':'pass',**report},indent=2))
 
 

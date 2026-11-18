@@ -2,36 +2,6 @@
   "title": "artme",
   "servers": [
     {
-      "name": "VPN-XEOVO-NETHERLANDS-SS",
-      "provider": "xeovo",
-      "server": "nl-global8",
-      "protocol": "ss"
-    },
-    {
-      "name": "VPN-XEOVO-GERMANY-TROJAN",
-      "provider": "xeovo",
-      "server": "de-global5",
-      "protocol": "trojan"
-    },
-    {
-      "name": "VPN-XEOVO-NEWYORK",
-      "provider": "xeovo",
-      "server": "us-nyc-global4",
-      "protocol": "vless"
-    },
-    {
-      "name": "VPN-XEOVO-SWEDEN",
-      "provider": "xeovo",
-      "server": "se-global2",
-      "protocol": "vless"
-    },
-    {
-      "name": "VPN-XEOVO-SINGAPORE",
-      "provider": "xeovo",
-      "server": "sg-global1",
-      "protocol": "vless"
-    },
-    {
       "name": "VPN-BLANC-AMSTERDAM",
       "provider": "blanc",
       "server": "Амстердам",
@@ -60,20 +30,31 @@
       "provider": "blanc",
       "server": "Оулу",
       "protocol": "vless"
+    },
+    {
+      "name": "VPN-DUREV-US",
+      "provider": "durev",
+      "server": "USA",
+      "protocol": "vless",
+      "pinned": true
+    },
+    {
+      "name": "VPN-XEOVO-NEWYORK",
+      "provider": "xeovo",
+      "server": "us-nyc-global4",
+      "protocol": "vless",
+      "pinned": true
     }
   ],
   "rotation": {
     "priority": [
-      "VPN-BLANC-AMSTERDAM",
+      "VPN-BLANC-ZURICH",
       "VPN-BLANC-ALMATY",
       "VPN-BLANC-FRANKFURT",
-      "VPN-BLANC-ZURICH",
       "VPN-BLANC-FINLAND",
-      "VPN-XEOVO-NEWYORK",
-      "VPN-XEOVO-SWEDEN",
-      "VPN-XEOVO-NETHERLANDS-SS",
-      "VPN-XEOVO-GERMANY-TROJAN",
-      "VPN-XEOVO-SINGAPORE"
+      "VPN-BLANC-AMSTERDAM",
+      "VPN-DUREV-US",
+      "VPN-XEOVO-NEWYORK"
     ],
     "selected": "AUTO",
     "url": "https://www.gstatic.com/generate_204",
@@ -94,5 +75,9 @@
     "OTHER": {
       "mode": "vpn"
     }
-  }
+  },
+  "isp_entries": [
+    "VPN-DUREV-US",
+    "VPN-BLANC-ZURICH"
+  ]
 }

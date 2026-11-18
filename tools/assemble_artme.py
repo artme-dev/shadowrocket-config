@@ -109,6 +109,8 @@ def proxy_line(node):
             add('sid', reality.get('short-id'))
         add('flow', node.get('flow'))
         add('fp', node.get('client-fingerprint'))
+        if node.get('alpn') == 'http/1.1':
+            add('alpn', 'http/1.1')
         add('udp', '1' if node.get('udp') else '0')
     elif node['type'] == 'ss':
         if node.get('plugin') or node.get('cipher') not in ('chacha20-ietf-poly1305', 'aes-128-gcm', 'aes-256-gcm'):
@@ -156,9 +158,17 @@ def voice_rules(document):
 def assemble(base, settings, secrets, sources, update_url, zoom, voice):
     if set(settings['routes']) != set(ROUTES):
         raise ValueError('Exactly three route groups are required')
-    nodes = [choose(sources[s['provider']], s) for s in settings['servers']]
+    nodes = []
+    for spec in settings['servers']:
+        if spec.get('pinned'):
+            node = deepcopy(secrets['pinned_nodes'][spec['name']])
+            if node['name'] != spec['name'] or node['type'] != spec['protocol']:
+                raise ValueError('Pinned entry differs from settings')
+        else:
+            node = choose(sources[spec['provider']], spec)
+        nodes.append(node)
     names = [node['name'] for node in nodes]
-    reserved = {'AUTO', 'SERVICE', 'OPENAI', 'CLAUDE', 'OTHER', 'ISP-OPENAI', 'ISP-CLAUDE', 'ISP-OTHER', 'REJECT', 'DIRECT', 'PROXY', 'ARTEM-PERSONAL'}
+    reserved = {'ISP-ENTRY', 'AUTO', 'SERVICE', 'OPENAI', 'CLAUDE', 'OTHER', 'ISP-OPENAI', 'ISP-CLAUDE', 'ISP-OTHER', 'REJECT', 'DIRECT', 'PROXY', 'ARTEM-PERSONAL'}
     if (len(names) != len(set(names)) or set(names) & reserved
             or any(not re.fullmatch('[A-Z0-9-]+', n) for n in names)):
         raise ValueError('Server names must be unique uppercase identifiers, distinct from policies')
@@ -176,9 +186,16 @@ def assemble(base, settings, secrets, sources, update_url, zoom, voice):
     groups = [
         '# AUTO: первый доступный вход по порядку; это проверка VPN, а не всей цепочки ISP.',
         'AUTO = fallback, ' + ', '.join(priority) + f", url={rotation['url']}, interval={interval}, timeout={timeout}",
-        '# AUTO по умолчанию; конкретный сервер здесь вручную закрепляет вход для всех категорий.',
+        '# AUTO по умолчанию; конкретный сервер здесь вручную закрепляет вход для обычного проксируемого трафика.',
         'artem-personal = select, AUTO, ' + ', '.join(names) + ', policy-select-name=' + rotation['selected'],
     ]
+    isp_parent = 'artem-personal'
+    if 'isp_entries' in settings:
+        members = settings['isp_entries']
+        if not members or len(set(members)) != len(members) or not set(members) <= set(names):
+            raise ValueError('Invalid ISP parent choices')
+        isp_parent = 'ISP-ENTRY'
+        groups.append('ISP-ENTRY = select, ' + ', '.join(members) + ', policy-select-name=' + members[0])
     exits = []
     for route in ROUTES:
         options = settings['routes'][route]
@@ -202,7 +219,7 @@ def assemble(base, settings, secrets, sources, update_url, zoom, voice):
         # Explicit field selection prevents private metadata from changing the generated chain.
         nodes.append({'name': exit_name, 'type': 'socks5',
                       **{key: credentials[key] for key in ('server', 'port', 'username', 'password')},
-                      'udp': options['udp'], 'chain': 'artem-personal'})
+                      'udp': options['udp'], 'chain': isp_parent})
         exits.append(exit_name)
         groups.append(f'{route} = select, {exit_name}, REJECT, policy-select-name={exit_name}')
     groups.extend(['# Сервисные узлы для просмотра; правила используют OPENAI/CLAUDE/OTHER.',
@@ -262,12 +279,12 @@ def assemble(base, settings, secrets, sources, update_url, zoom, voice):
 # Содержит ключи и пароли. Не публиковать в открытом репозитории.
 # Проверяемая версия клиента: Shadowrocket 2.2.93 (3488); старые клиенты нужно обновить.
 # Config → Download from URL → Use Config; Global Routing = Config.
-# AI: устройство → artem-personal → ISP-* → сайт. OTHER: устройство → artem-personal → сайт.
+# AI: устройство → {isp_parent} → ISP-* → сайт. OTHER: устройство → artem-personal → сайт.
 # DIRECT-исключения сохранены; точные адреса IP-проверок переопределены выше них.
 # Начальный выбор задаёт policy-select-name; приложение может помнить прежний выбор.
 # Внешние серверные подписки не нужны. Все узлы и IP-списки встроены в этот файл.
 """
-    body = header + '\n[General]' + general + '\n[Proxy]\n'
+    body = header.replace('{isp_parent}', isp_parent) + '\n[General]' + general + '\n[Proxy]\n'
     body += '\n'.join(proxy_line(node) for node in nodes)
     body += '\n\n[Proxy Group]\n' + '\n'.join(groups) + '\n\n[Rule]\n' + '\n'.join(rules) + '\n'
     return body, nodes
@@ -284,6 +301,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--publish', action='store_true')
     parser.add_argument('--sources-dir', type=Path, help='Use provider snapshots already downloaded for this assembly')
+    parser.add_argument('--base', type=Path, default=ROOT / 'artme.conf', help='Base rules used for this release')
     parser.add_argument('--settings', type=Path, default=ROOT / 'personal/artme.json')
     parser.add_argument('--filename', default='artme.conf', help='Separate .conf filename for a reviewable candidate')
     parser.add_argument('--output-dir', type=Path, default=ROOT / 'out')
@@ -298,7 +316,7 @@ def main():
     target = json.loads((ROOT / 'personal/publish.local.json').read_text())
     owner, gist = target['owner'], target['gist']
     update_url = f'https://gist.githubusercontent.com/{owner}/{gist}/raw/{args.filename}'
-    providers = {node['provider'] for node in settings['servers']}
+    providers = {node['provider'] for node in settings['servers'] if not node.get('pinned')}
     if args.sources_dir:
         sources = {provider: json.loads((args.sources_dir / (provider + '-source.json')).read_text()) for provider in sorted(providers)}
     else:
@@ -308,10 +326,11 @@ def main():
     else:
         with urllib.request.urlopen('https://openai.com/chatgpt-voice.json', timeout=30) as response:
             voice = json.loads(response.read())
-    body, nodes = assemble((ROOT / 'artme.conf').read_text(), settings, secrets, sources,
+    base = args.base.read_text()
+    body, nodes = assemble(base, settings, secrets, sources,
                            update_url, (ROOT / 'rules/zoom.list').read_text(), voice)
     from validate_artme import validate_body
-    validation = validate_body(body, settings, voice, (ROOT / 'artme.conf').read_text())
+    validation = validate_body(body, settings, voice, base)
     private_write(output / 'semantic-validation.private.json', json.dumps(validation, indent=2) + '\n')
     path = output / args.filename
     private_write(path, body)

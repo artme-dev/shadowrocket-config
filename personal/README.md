@@ -5,7 +5,7 @@
 публикуемый отдельно в secret Gist. Секретный Gist доступен любому, кто знает ссылку;
 полный файл и ссылки на него не коммитятся в публичный репозиторий.
 
-На Mac Shadowrocket 2.2.93 build3488 полный профиль с 10 входами прошёл нативную
+В начале ноября на Mac Shadowrocket 2.2.93 build3488 прежний профиль с 10 входами прошёл нативную
 проверку TCP и UDP через IPRoyal. Отдельно проверены остановка при отказе ISP и
 отсутствующем родителе, выбор резерва AUTO. На iPhone 2.2.93 ранее подтверждены
 цепочки через группу, четыре маршрута и голосовой UDP; после публикации
@@ -14,8 +14,8 @@
 ## Как идёт трафик
 
 ```text
-OpenAI → OPENAI → ISP-OPENAI → Proxy Pass: artem-personal → выбранный VPN → ISP → сайт
-Claude → CLAUDE → ISP-CLAUDE → Proxy Pass: artem-personal → выбранный VPN → ISP → сайт
+OpenAI → OPENAI → ISP-OPENAI → Proxy Pass: ISP-ENTRY → выбранный VPN → ISP → сайт
+Claude → CLAUDE → ISP-CLAUDE → Proxy Pass: ISP-ENTRY → выбранный VPN → ISP → сайт
 OTHER  → artem-personal → выбранный VPN → сайт
 DIRECT → сайт напрямую
 ```
@@ -25,11 +25,9 @@ DIRECT → сайт напрямую
 правила обращаются к отдельным OPENAI и CLAUDE, поэтому выбор SERVICE не меняет их.
 
 - `artem-personal`: ручной выбор входа или AUTO, исходно AUTO.
-- `AUTO`: fallback по порядку из `artme.json`, Blanc Amsterdam → Almaty → Frankfurt → Zurich → Finland (Oulu) →
-  Xeovo New York WS → Sweden WS → Netherlands SS → Germany Trojan → Singapore WS. Интервал 120 секунд, timeout 5 секунд.
-  Это порядок доступности, не выбор минимальной задержки.
-- `ISP-OPENAI`, `ISP-CLAUDE`: последние выбранные реквизиты IPRoyal Multi-device,
-  SOCKS5 UDP включён; оба содержат `chain=artem-personal`.
+- `AUTO` перебирает входы обычного VPN по доступности. Порядок — Blanc Zurich, Almaty, Frankfurt, Finland, Amsterdam, затем Durev US и Xeovo New York.
+- `ISP-ENTRY` задаёт вход для обеих AI-групп. По умолчанию выбран Durev US. Blanc Zurich можно выбрать вручную.
+- Оба сервисных узла используют IPRoyal с SOCKS5 UDP и `chain=ISP-ENTRY`.
 - OPENAI и CLAUDE допускают только собственный ISP или REJECT. Запасного VPN/DIRECT
   с другим выходным IP нет. `close-if-proxy-chain-missing=true` запрещает пропуск входа.
 - OTHER по умолчанию использует только VPN. При необходимости ему можно назначить
@@ -37,7 +35,7 @@ DIRECT → сайт напрямую
 
 Проверка AUTO измеряет доступность VPN до gstatic, а не работоспособность всей
 цепочки до IPRoyal. Доступный VPN может оказаться несовместим с ISP в конкретной
-сети. В этом случае вручную выбрать другой вход в artem-personal. Переключение
+сети. В этом случае вручную выбрать другой вход в ISP-ENTRY. Переключение
 не сохраняет уже открытые TCP/голосовые сессии и может потребовать их повторного открытия.
 Разные серверы/выходы Blanc способны расходовать несколько source-IP слотов IPRoyal.
 
@@ -47,10 +45,8 @@ DIRECT → сайт напрямую
   обхода отсутствующего родителя и неподдерживаемого UDP. Удалён DoT `1.1.1.2`,
   который в нативных логах не проходил проверку сертификата. Проверка TLS не отключается.
   Системный fallback DNS из базы сохранён; полной изоляции DNS эта версия не обещает.
-- `[Proxy]`: десять входов с уникальными именами `VPN-*` (Shadowsocks AEAD,
-  Trojan TLS и VLESS), два сервисных ISP-выхода. Все десять прошли нативный UDP через ISP.
-  Для Xeovo WebSocket используется нативный `obfs-uri`, а не игнорируемый `path`.
-- `[Proxy Group]`: AUTO, artem-personal, SERVICE, OPENAI, CLAUDE, OTHER.
+- `[Proxy]` содержит семь VPN-входов и два сервисных узла IPRoyal.
+- `[Proxy Group]` содержит AUTO, artem-personal, ISP-ENTRY, SERVICE, OPENAI, CLAUDE и OTHER.
 - `[Rule]`: официальные голосовые IP OpenAI перед GEOIP, собственные домены сервисов,
   актуальные inbound IP Claude, сохранённые DIRECT-исключения и встроенный Zoom.
 
@@ -64,7 +60,7 @@ DIRECT → сайт напрямую
 | Файл | Назначение |
 |---|---|
 | `artme.json` | Серверы, приоритет AUTO, исходный ручной выбор, ISP для категорий |
-| `secrets.local.json` | URLs подписок, `exits.<ключ>.server/port/username/password`; Git игнорирует |
+| `secrets.local.json` | URLs подписок, проверенные узлы Durev и Xeovo в `pinned_nodes`, `exits.<ключ>.server/port/username/password`; Git игнорирует |
 | `publish.local.json` | `owner`, `gist` персональной публикации; Git игнорирует |
 | `../artme.conf` | Базовые DNS и правила; это прежний профиль, не полный персональный файл |
 | `../tools/assemble_artme.py` | Преобразование подписок и сборка полного профиля |
@@ -103,14 +99,14 @@ AI в Shadowrocket устранена: после ручного переклю�
 Для повторения текущей сборки из сохранённых снимков:
 
 ```sh
-uv run tools/assemble_artme.py --sources-dir out/acceptance/fresh-sources
+uv run tools/assemble_artme.py --sources-dir out/release-nov18/sources --base out/release-nov18/base.conf
 ```
 
 Обычная подписка на серверы не заменяет полный Config-профиль с правилами.
 Импортировать персональную ссылку следует через **Config → Download from URL → Use Config**.
 Включить **Global Routing = Config**. В режиме Proxy правила категорий обходятся.
 На чистом устройстве отдельные серверные подписки и ручной Proxy Pass не требуются
-для проверенного на iPhone импорта; приложение показало привязку обоих ISP к artem-personal.
+для проверенного на iPhone импорта; приложение показало привязку обоих ISP к группе входов. В сборке от 18 ноября эта группа называется ISP-ENTRY.
 Для GEOIP,RU нужна Country-геобаза. Сохранённый в UI выбор может перекрывать
 `policy-select-name`: проверить, что artem-personal = AUTO.
 
@@ -143,7 +139,7 @@ VPN не выключать и не перезапускать без согла
 
 В Home одна серверная подписка со всеми узлами. `artem-personal` и `SERVICE` —
 группы выбора маршрутов в Home → Proxy Group, а не два списка подписок.
-В `artem-personal` выбрать AUTO; проверить также OPENAI = ISP-OPENAI,
+В `artem-personal` выбрать AUTO; в ISP-ENTRY выбрать VPN-DUREV-US. Проверить также OPENAI = ISP-OPENAI,
 CLAUDE = ISP-CLAUDE, OTHER = artem-personal. Сохранённый выбор приложения может
 перекрыть исходный выбор из файла.
 
