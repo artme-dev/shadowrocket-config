@@ -52,13 +52,13 @@ def classify(expected, first, second):
     return 'unavailable' if first is None and second is None else 'unstable'
 
 
-def probe(url, interface):
+def probe(url, interface, connect_timeout=3, max_time=6):
     if vpn_interface() != interface:
         return None
     # Bind the probe to the checked tunnel; never silently use a direct route or env proxy.
     result = run(['/usr/bin/curl', '--silent', '--show-error', '--fail', '--noproxy', '*',
-                  '--proto', '=https', '--interface', interface, '--connect-timeout', '3',
-                  '--max-time', '6', '--max-filesize', '16384', url], timeout=8)
+                  '--proto', '=https', '--interface', interface, '--connect-timeout', str(connect_timeout),
+                  '--max-time', str(max_time), '--max-filesize', '16384', url], timeout=max_time + 2)
     if result.returncode or vpn_interface() != interface:
         return None
     return trace_ip(result.stdout)
@@ -118,6 +118,20 @@ def notify(service, status, message):
     run(['/usr/bin/osascript', '-e', script, message])
 
 
+def inspect_routes():
+    """One read-only sample for the menu app, independent of watcher state."""
+    interface = vpn_interface()
+    policy = json.loads(POLICY.read_text())
+    def manual_probe(url, tunnel):
+        return probe(url, tunnel, connect_timeout=8, max_time=12)
+    services = [check_service(service, cfg['expected_ip'], interface, fetch=manual_probe)
+                for service, cfg in policy['services'].items()] if interface else []
+    status = 'vpn_unavailable' if not interface else (
+        'healthy' if services and all(s['status'] == 'healthy' for s in services) else 'attention')
+    print(json.dumps({'at': datetime.datetime.now().astimezone().isoformat(),
+                      'mode': 'manual', 'interface': interface, 'services': services, 'status': status}))
+
+
 def watch(enforce=False):
     STATE.mkdir(parents=True, exist_ok=True)
     with (STATE / 'watch.lock').open('w') as lock:
@@ -175,7 +189,11 @@ def main():
     w = sub.add_parser('watch'); w.add_argument('--enforce', action='store_true')
     g = sub.add_parser('gate'); g.add_argument('service', choices=['OPENAI','CLAUDE']); g.add_argument('args', nargs=argparse.REMAINDER)
     sub.add_parser('status')
+    sub.add_parser('inspect')
     args = parser.parse_args()
+    if args.action == 'inspect':
+        inspect_routes()
+        return 0
     if args.action == 'watch':
         return watch(args.enforce)
     if args.action == 'gate':

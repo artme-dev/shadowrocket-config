@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         app.addItem(withTitle: "Об AI Network", action: #selector(about), keyEquivalent: "")
         app.addItem(withTitle: "Статус сети", action: #selector(togglePanel), keyEquivalent: "1").target = self
         app.addItem(withTitle: "Подробнее…", action: #selector(openDetails), keyEquivalent: "2").target = self
-        app.addItem(withTitle: "Обновить данные", action: #selector(reloadStatus), keyEquivalent: "r").target = self
+        app.addItem(withTitle: "Проверить маршруты", action: #selector(reloadStatus), keyEquivalent: "r").target = self
         let copy = app.addItem(withTitle: "Скопировать сводку", action: #selector(copyStatus), keyEquivalent: "c")
         copy.keyEquivalentModifierMask = [.command, .shift]; copy.target = self
         app.addItem(NSMenuItem.separator())
@@ -152,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
-    @objc func reloadStatus() { store.refresh() }
+    @objc func reloadStatus() { store.checkRoutes() }
     @objc func copyStatus() {
         store.copySummary()
         let copy = detailWindow?.toolbar?.items.first { $0.itemIdentifier.rawValue == "copy" }
@@ -172,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(toolbar) }
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         let values: [String: (String, String, Selector)] = [
-            "refresh": ("Обновить данные", "arrow.clockwise", #selector(reloadStatus)),
+            "refresh": ("Проверить маршруты", "arrow.clockwise", #selector(reloadStatus)),
             "copy": ("Скопировать сводку", "doc.on.doc", #selector(copyStatus)),
             "log": ("Показать журнал в Finder", "folder", #selector(revealLog))]
         guard let (label, symbol, action) = values[identifier.rawValue] else { return nil }
@@ -211,7 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     @objc func about() {
-        NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "AI Network", .applicationVersion: "1.1",
+        NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "AI Network", .applicationVersion: "1.2",
             .credits: NSAttributedString(string: "Личный монитор AI-маршрутов. Только просмотр.\nWatcher, firewall и VPN работают независимо.")])
     }
 }

@@ -128,10 +128,13 @@ struct NetworkSnapshot {
     }
     func headline(at now: Date) -> String {
         if health(at: now) == .bad { return "Проверьте выходной IP" }
+        if let readError { return readError }
         if sample == nil { return "Ожидание данных" }
         if !fresh(at: now) { return "Проверка устарела" }
         if route?.hasPrefix("utun") != true { return "Туннель не обнаружен" }
         if sample?.interface != route { return "Маршрут изменился" }
+        if sample?.mode == "manual", sample?.status != "healthy" { return "Выходной IP подтверждён не полностью" }
+        if services(at: now).allSatisfy({ $0.health == .good }), !watcher.loaded, firewall.healthy { return "Маршруты в порядке · watcher выключен" }
         if !watcher.healthy || !watcher.enforcing { return "Watcher требует внимания" }
         if !firewall.healthy { return firewall.loaded ? "Защита требует внимания" : "Служба защиты не загружена" }
         if health(at: now) == .good { return "Маршруты в порядке" }
@@ -182,14 +185,14 @@ struct Paths {
 }
 
 struct CommandResult { var output: String; var exit: Int32 }
-func readCommand(_ path: String, _ args: [String]) -> CommandResult {
-    // Fixed executable/arguments only. No shell, sudo, probe, signal or launchctl mutation.
+func readCommand(_ path: String, _ args: [String], timeout: TimeInterval = 3) -> CommandResult {
+    // Fixed executable/arguments only. No shell or elevated privileges.
     let task = Process(); task.executableURL = URL(fileURLWithPath: path); task.arguments = args
     let stdout = Pipe(); let stderr = Pipe(); task.standardOutput = stdout; task.standardError = stderr
     let done = DispatchSemaphore(value: 0)
     task.terminationHandler = { _ in done.signal() }
     do { try task.run() } catch { return CommandResult(output: "", exit: -1) }
-    if done.wait(timeout: .now() + 3) == .timedOut {
+    if done.wait(timeout: .now() + timeout) == .timedOut {
         // Only terminate the read-only child process launched by this app.
         task.terminate()
         return CommandResult(output: "", exit: -2)

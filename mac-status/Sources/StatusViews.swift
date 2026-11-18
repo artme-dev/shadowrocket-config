@@ -14,19 +14,47 @@ final class StatusStore: ObservableObject {
     let paths = Paths.current
     var onChange: (() -> Void)?
     private var timer: Timer?
+    private let queue = DispatchQueue(label: "dev.artme.AINetwork.read", qos: .utility)
+    private var reading = false
+    private var manualSample: WatchSample?
+    private var probeError: String?
     init() {
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.refresh() }
     }
-    func refresh() {
-        guard !refreshing else { return }
-        refreshing = true; now = Date()
+    func refresh() { update(probe: false) }
+    func checkRoutes() { update(probe: true) }
+
+    private func update(probe: Bool) {
+        guard !refreshing, probe || !reading else { return }
+        if probe { refreshing = true } else { reading = true }
         let paths = self.paths
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            let next = loadSnapshot(paths: paths)
+        queue.async {
+            var sample: WatchSample?
+            if probe {
+                let script = paths.root.appendingPathComponent("mac-guards/guard.py").path
+                let result = readCommand("/usr/bin/python3", [script, "inspect"], timeout: 100)
+                if result.exit == 0 {
+                    sample = try? JSONDecoder().decode(WatchSample.self, from: Data(result.output.utf8))
+                }
+            }
+            let local = loadSnapshot(paths: paths)
             DispatchQueue.main.async {
-                guard let self else { return }
-                self.snapshot = next; self.now = Date(); self.refreshing = false; self.onChange?()
+                var next = local
+                if probe {
+                    self.manualSample = sample
+                    self.probeError = sample == nil ? "Не удалось выполнить проверку" : nil
+                    self.refreshing = false
+                } else { self.reading = false }
+                if let manual = self.manualSample, let date = manual.date,
+                   date >= (local.sample?.date ?? .distantPast) {
+                    next.sample = manual
+                    next.readError = nil
+                }
+                if let error = self.probeError { next.readError = error }
+                self.snapshot = next
+                self.now = Date()
+                self.onChange?()
             }
         }
     }
@@ -159,8 +187,8 @@ struct StatusPanel: View {
             Text(firewallDetail).font(.system(size: 11.5)).foregroundStyle(.primary.opacity(0.82))
                 .padding(.top, 6).padding(.leading, 28)
             GlassDivider().padding(.top, 12).padding(.bottom, 5)
-            GlassAction(title: "Обновить данные", symbol: "arrow.clockwise",
-                        help: "Перечитать локальные статусы. Сетевые пробы выполняет watcher.", action: store.refresh)
+            GlassAction(title: store.refreshing ? "Проверяем маршруты…" : "Проверить маршруты", symbol: "arrow.clockwise",
+                        help: "Проверить выходные IP OpenAI и Claude через текущий туннель.", action: store.checkRoutes)
                 .keyboardShortcut("r", modifiers: .command).disabled(store.refreshing)
             GlassAction(title: "Подробнее…", action: showDetails)
         }
@@ -246,7 +274,7 @@ struct DetailView: View {
                 DetailSection(title: "Последняя проверка") {
                     DetailLine(title: "IP-проверка", value: store.snapshot.checkDate.map { ruDate($0, seconds: true) } ?? "Нет данных")
                     DetailLine(title: "Туннель", value: store.snapshot.route ?? "Не обнаружен")
-                    Text("Watcher проверяет IP раз в минуту. Приложение обновляет локальные данные каждые 15 секунд. Выход из приложения не останавливает защиту.")
+                    Text("Кнопка «Проверить маршруты» измеряет IP сейчас. При включённом watcher новые результаты поступают автоматически. Выход из приложения не останавливает защиту.")
                         .font(.system(size: 12)).foregroundStyle(.primary.opacity(0.82)).fixedSize(horizontal: false, vertical: true)
                 }
             }.padding(22)
