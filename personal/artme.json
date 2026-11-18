@@ -2,58 +2,52 @@
   "title": "artme",
   "servers": [
     {
-      "name": "VPN-BLANC-AMSTERDAM",
+      "name": "VPN-BLANC-ZAGREB",
       "provider": "blanc",
-      "server": "Амстердам",
+      "server": "Загреб",
       "protocol": "vless"
     },
     {
-      "name": "VPN-BLANC-FRANKFURT",
-      "provider": "blanc",
-      "server": "Франкфурт-на-Майне",
-      "protocol": "vless"
-    },
-    {
-      "name": "VPN-BLANC-ZURICH",
-      "provider": "blanc",
-      "server": "Цюрих",
-      "protocol": "vless"
-    },
-    {
-      "name": "VPN-BLANC-ALMATY",
-      "provider": "blanc",
-      "server": "Алматы",
-      "protocol": "vless"
-    },
-    {
-      "name": "VPN-BLANC-FINLAND",
-      "provider": "blanc",
-      "server": "Оулу",
-      "protocol": "vless"
-    },
-    {
-      "name": "VPN-DUREV-US",
+      "name": "VPN-DUREV-FRANCE",
       "provider": "durev",
-      "server": "USA",
+      "server": "France 🇫🇷",
+      "protocol": "vless",
+      "pinned": true
+    },
+    {
+      "name": "VPN-BLANC-PARIS",
+      "provider": "blanc",
+      "server": "Париж",
+      "protocol": "vless"
+    },
+    {
+      "name": "VPN-BLANC-BUDAPEST",
+      "provider": "blanc",
+      "server": "Будапешт",
+      "protocol": "vless"
+    },
+    {
+      "name": "VPN-DUREV-NETHERLANDS",
+      "provider": "durev",
+      "server": "Netherlands 🇳🇱",
       "protocol": "vless",
       "pinned": true
     },
     {
       "name": "VPN-XEOVO-NEWYORK",
       "provider": "xeovo",
-      "server": "us-nyc-global4",
+      "server": "Xeovo New York",
       "protocol": "vless",
       "pinned": true
     }
   ],
   "rotation": {
     "priority": [
-      "VPN-BLANC-ZURICH",
-      "VPN-BLANC-ALMATY",
-      "VPN-BLANC-FRANKFURT",
-      "VPN-BLANC-FINLAND",
-      "VPN-BLANC-AMSTERDAM",
-      "VPN-DUREV-US",
+      "VPN-BLANC-ZAGREB",
+      "VPN-DUREV-FRANCE",
+      "VPN-BLANC-PARIS",
+      "VPN-BLANC-BUDAPEST",
+      "VPN-DUREV-NETHERLANDS",
       "VPN-XEOVO-NEWYORK"
     ],
     "selected": "AUTO",
@@ -77,7 +71,7 @@
     }
   },
   "isp_entries": [
-    "VPN-DUREV-US",
-    "VPN-BLANC-ZURICH"
+    "VPN-BLANC-ZAGREB",
+    "VPN-BLANC-PARIS"
   ]
 }

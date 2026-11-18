@@ -25,8 +25,8 @@ DIRECT → сайт напрямую
 правила обращаются к отдельным OPENAI и CLAUDE, поэтому выбор SERVICE не меняет их.
 
 - `artem-personal`: ручной выбор входа или AUTO, исходно AUTO.
-- `AUTO` перебирает входы обычного VPN по доступности. Порядок — Blanc Zurich, Almaty, Frankfurt, Finland, Amsterdam, затем Durev US и Xeovo New York.
-- `ISP-ENTRY` задаёт вход для обеих AI-групп. По умолчанию выбран Durev US. Blanc Zurich можно выбрать вручную.
+- `AUTO` перебирает входы обычного VPN по доступности. Порядок — Blanc Zagreb, Durev France, Blanc Paris, Blanc Budapest, Durev Netherlands и Xeovo New York.
+- `ISP-ENTRY` задаёт вход для обеих AI-групп. По умолчанию выбран Blanc Zagreb. Blanc Paris можно выбрать вручную.
 - Оба сервисных узла используют IPRoyal с SOCKS5 UDP и `chain=ISP-ENTRY`.
 - OPENAI и CLAUDE допускают только собственный ISP или REJECT. Запасного VPN/DIRECT
   с другим выходным IP нет. `close-if-proxy-chain-missing=true` запрещает пропуск входа.
@@ -45,7 +45,7 @@ DIRECT → сайт напрямую
   обхода отсутствующего родителя и неподдерживаемого UDP. Удалён DoT `1.1.1.2`,
   который в нативных логах не проходил проверку сертификата. Проверка TLS не отключается.
   Системный fallback DNS из базы сохранён; полной изоляции DNS эта версия не обещает.
-- `[Proxy]` содержит семь VPN-входов и два сервисных узла IPRoyal.
+- `[Proxy]` содержит шесть VPN-входов и два сервисных узла IPRoyal.
 - `[Proxy Group]` содержит AUTO, artem-personal, ISP-ENTRY, SERVICE, OPENAI, CLAUDE и OTHER.
 - `[Rule]`: официальные голосовые IP OpenAI перед GEOIP, собственные домены сервисов,
   актуальные inbound IP Claude, сохранённые DIRECT-исключения и встроенный Zoom.
@@ -99,7 +99,7 @@ AI в Shadowrocket устранена: после ручного переклю�
 Для повторения текущей сборки из сохранённых снимков:
 
 ```sh
-uv run tools/assemble_artme.py --sources-dir out/release-nov18/sources --base out/release-nov18/base.conf
+uv run tools/assemble_artme.py --sources-dir out/pool-audit --base out/pool-audit/base.conf
 ```
 
 Обычная подписка на серверы не заменяет полный Config-профиль с правилами.
@@ -139,7 +139,7 @@ VPN не выключать и не перезапускать без согла
 
 В Home одна серверная подписка со всеми узлами. `artem-personal` и `SERVICE` —
 группы выбора маршрутов в Home → Proxy Group, а не два списка подписок.
-В `artem-personal` выбрать AUTO; в ISP-ENTRY выбрать VPN-DUREV-US. Проверить также OPENAI = ISP-OPENAI,
+В `artem-personal` выбрать AUTO; в ISP-ENTRY выбрать VPN-BLANC-ZAGREB. Проверить также OPENAI = ISP-OPENAI,
 CLAUDE = ISP-CLAUDE, OTHER = artem-personal. Сохранённый выбор приложения может
 перекрыть исходный выбор из файла.
 
