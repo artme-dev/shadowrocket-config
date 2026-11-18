@@ -7,6 +7,7 @@
 Запуск: uv run build.py            — собрать и залить все профили
         uv run build.py --dry-run  — только собрать в out/, без заливки
 """
+import argparse
 import base64
 import json
 import subprocess
@@ -68,13 +69,25 @@ def upload(name: str, profile: dict, path: Path) -> str:
 
 
 def main() -> None:
-    dry_run = "--dry-run" in sys.argv
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--profile', help='Build and publish only this subscription')
+    args = parser.parse_args()
+    dry_run = args.dry_run
     profiles_path = ROOT / "profiles.json"
     profiles = json.loads(profiles_path.read_text())
-    by_id = xeovo_servers() | blanc_servers()
+    if args.profile and args.profile not in profiles:
+        parser.error('Unknown profile')
+    selected_profiles = {args.profile: profiles[args.profile]} if args.profile else profiles
+    wanted = [server for profile in selected_profiles.values() for server in profile['servers']]
+    by_id = {}
+    if any(not server.startswith('blanc:') for server in wanted):
+        by_id.update(xeovo_servers())
+    if any(server.startswith('blanc:') for server in wanted):
+        by_id.update(blanc_servers())
     (ROOT / "out").mkdir(exist_ok=True)
 
-    for name, profile in profiles.items():
+    for name, profile in selected_profiles.items():
         selected = build(by_id, profile["servers"])
         path = ROOT / "out" / f"{name}.yml"
         # Та же структура, что у Xeovo: proxies + группа с ними
