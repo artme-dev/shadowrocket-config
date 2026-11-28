@@ -59,8 +59,16 @@ def proxy_line(node):
             if extra_headers or options.get('max-early-data'):
                 raise ValueError('WebSocket headers/early data require an explicit native mapping')
             add('obfs-host', headers.get('Host', headers.get('host')))
+        elif network == 'xhttp':
+            # Shadowrocket's own names for XHTTP: path= and obfsParam= from other clients time out.
+            options = node.get('xhttp-opts', {})
+            if node.get('mux') or set(options) - {'path', 'mode', 'host'}:
+                raise ValueError('XHTTP options beyond path, mode and host require an explicit native mapping')
+            add('obfs', 'xhttp')
+            add('obfs-uri', options.get('path', '/'))
+            add('obfs-host', options.get('host') or node.get('servername', node['server']))
         elif network != 'tcp':
-            raise ValueError('Only TCP and WebSocket VLESS transports are configured')
+            raise ValueError('Only TCP, WebSocket and XHTTP VLESS transports are configured')
         reality = node.get('reality-opts')
         if reality:
             add('reality', 'true')

@@ -40,7 +40,8 @@ class SourcesTests(unittest.TestCase):
         self.assertEqual((ws['name'], ws['network'], ws['ws-opts']['path'], ws['alpn']), ('France 🇫🇷', 'ws', '/p', 'http/1.1'))
         self.assertTrue(sources.supported(ws))
         self.assertEqual(xhttp['reality-opts'], {'public-key': 'KEY', 'short-id': 'ab'})
-        self.assertFalse(sources.supported(xhttp))
+        self.assertEqual(xhttp['xhttp-opts'], {'path': '/x', 'mode': 'auto'})
+        self.assertTrue(sources.supported(xhttp))
         self.assertFalse(sources.supported(mux))
 
     def test_choose_matches_each_provider_by_its_own_label(self):
@@ -56,6 +57,35 @@ class SourcesTests(unittest.TestCase):
     def test_durev_payload_is_base64_of_links(self):
         payload = base64.b64encode(b'vless://u@h.example:443?type=ws&security=tls&host=h.example&path=%2F#N')
         self.assertEqual(sources.parse_links(base64.b64decode(payload + b'==').decode())[0]['name'], 'N')
+
+
+XHTTP = {'name': 'VPN-D', 'type': 'vless', 'server': '203.0.113.9', 'port': 8443, 'uuid': 'uuid-2', 'tls': True, 'udp': True,
+         'network': 'xhttp', 'servername': 'cdn.example', 'xhttp-opts': {'path': '/x', 'mode': 'stream-one'},
+         'reality-opts': {'public-key': 'KEY', 'short-id': 'ab'}, 'client-fingerprint': 'chrome'}
+
+
+class XhttpTests(unittest.TestCase):
+    def test_shadowrocket_line_uses_native_names(self):
+        import build_personal
+        line = build_personal.proxy_line(XHTTP)
+        self.assertEqual(line, 'VPN-D = vless, 203.0.113.9, 8443, password=uuid-2, tls=true, peer=cdn.example, obfs=xhttp, '
+                               'obfs-uri=/x, obfs-host=cdn.example, reality=true, pbk=KEY, sid=ab, fp=chrome, udp=1')
+        self.assertNotIn('path=', line.replace('obfs-uri=', ''))
+
+    def test_unmapped_xhttp_options_are_refused(self):
+        import build_personal
+        with self.assertRaises(ValueError):
+            build_personal.proxy_line(dict(XHTTP, **{'xhttp-opts': {'path': '/x', 'extra': {'downloadSettings': {}}}}))
+
+    def test_probe_goes_through_xray_bound_to_the_physical_interface(self):
+        import probing
+        # Проба принимает только публичные адреса, документационный 203.0.113.0/24 она отвергает.
+        route = probing.outbound(dict(XHTTP, server='9.9.9.9'), 'VPN-D', 'en0')
+        stream = route['outbound']['streamSettings']
+        self.assertEqual(route['type'], 'xray')
+        self.assertEqual((stream['network'], stream['security'], stream['sockopt']), ('xhttp', 'reality', {'interface': 'en0'}))
+        self.assertEqual(stream['xhttpSettings'], {'path': '/x', 'mode': 'stream-one'})
+        self.assertEqual(stream['realitySettings']['serverName'], 'cdn.example')
 
 
 @unittest.skipIf(sys.version_info < (3, 11), 'refresh и survey требуют Python 3.11')
@@ -103,7 +133,7 @@ class ProposalTests(unittest.TestCase):
         self.assertTrue(any('durev:Gone' in note and 'закреплённый' in note for note in proposal['notes']))
 
     def test_much_slower_current_server_is_replaced(self):
-        rows = [row('blanc:Fast', 0.30, 'DE FRA'), row('blanc:A', 0.40, 'HR ZAG'), row('blanc:B', 0.90, 'FR CDG'), row('blanc:C', 0.33, 'CH ZRH')]
+        rows = [row('blanc:Fast', 0.30, 'DE FRA'), row('blanc:A', 0.55, 'HR ZAG'), row('blanc:B', 0.90, 'FR CDG'), row('blanc:C', 0.33, 'CH ZRH')]
         self.assertEqual(survey.propose(rows, self.POOL, 3)['general'], ['blanc:A', 'blanc:Fast', 'blanc:C'])
 
     def test_ai_entries_prefer_a_single_exit_address(self):

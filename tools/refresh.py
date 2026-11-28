@@ -197,7 +197,8 @@ def verify(personal, subscriptions, skip):
             record = records['personal:' + node['name']]
             good = record['stage'] == 'ok'
             alive += [node['name']] if good else []
-            say(good, '%-24s %s' % (node['name'], '%d/%d, %.2f с, выход %s' % (record['passed'], record['rounds'], record['best'], record['place'])
+            say('warn' if good and record['passed'] < record['rounds'] else good,
+                '%-24s %s' % (node['name'], '%d/%d, %.2f с, выход %s' % (record['passed'], record['rounds'], record['best'], record['place'])
                                     if good else STAGES[record['stage']]))
         for index, entry in enumerate(isp_entries):
             chain = chains.get(entry)

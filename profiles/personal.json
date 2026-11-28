@@ -11,8 +11,7 @@
       "name": "VPN-DUREV-FRANCE",
       "provider": "durev",
       "server": "France 🇫🇷",
-      "protocol": "vless",
-      "pinned": true
+      "protocol": "vless"
     },
     {
       "name": "VPN-BLANC-PARIS",
@@ -30,8 +29,7 @@
       "name": "VPN-DUREV-NETHERLANDS",
       "provider": "durev",
       "server": "Netherlands 🇳🇱",
-      "protocol": "vless",
-      "pinned": true
+      "protocol": "vless"
     }
   ],
   "rotation": {

@@ -41,6 +41,8 @@ def parse_links(text):
             node['ws-opts'] = {'path': query.get('path', '/'), 'headers': {'Host': query.get('host', link.hostname)}}
         elif node['network'] == 'xhttp':
             node['xhttp-opts'] = {'path': query.get('path', '/'), 'mode': query.get('mode')}
+            if query.get('host'):
+                node['xhttp-opts']['host'] = query['host']
         if query.get('security') == 'reality':
             node['reality-opts'] = {'public-key': query['pbk'], 'short-id': query.get('sid', '')}
         if query.get('fp'):
@@ -80,7 +82,7 @@ def fetch_voice():
 
 def supported(node):
     """Можно ли узел положить в профиль Shadowrocket и проверить через sing-box."""
-    return node['type'] == 'vless' and node.get('network', 'tcp') in ('tcp', 'ws') and not node.get('mux')
+    return node['type'] == 'vless' and node.get('network', 'tcp') in ('tcp', 'ws', 'xhttp') and not node.get('mux')
 
 
 def choose(source, wanted):

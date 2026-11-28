@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import ssl
 import struct
@@ -156,7 +157,30 @@ def vpn_interface():
     return match.group(1) if match else None
 
 
+def xray_outbound(node, interface):
+    """VLESS поверх XHTTP: sing-box этот транспорт не умеет, поэтому такой вход поднимает xray."""
+    address = ipaddress.ip_address(node['server'])
+    if not address.is_global or node['type'] != 'vless' or not node.get('tls') or node.get('skip-cert-verify'):
+        raise ValueError('Unsupported or insecure entry configuration')
+    name, fingerprint = node.get('servername', node['server']), node.get('client-fingerprint', 'chrome')
+    options = node.get('xhttp-opts', {})
+    stream = {'network': 'xhttp', 'xhttpSettings': {'path': options.get('path', '/'), 'mode': options.get('mode') or 'auto'},
+              'sockopt': {'interface': interface}}
+    if options.get('host'):
+        stream['xhttpSettings']['host'] = options['host']
+    if node.get('reality-opts'):
+        reality = node['reality-opts']
+        stream.update(security='reality', realitySettings={'serverName': name, 'publicKey': reality['public-key'],
+                                                           'shortId': reality.get('short-id', ''), 'fingerprint': fingerprint})
+    else:
+        stream.update(security='tls', tlsSettings={'serverName': name, 'fingerprint': fingerprint})
+    return {'type': 'xray', 'outbound': {'protocol': 'vless', 'streamSettings': stream, 'settings': {'vnext': [
+        {'address': str(address), 'port': node['port'], 'users': [{'id': node['uuid'], 'encryption': 'none'}]}]}}}
+
+
 def outbound(node, tag, interface):
+    if node.get('network') == 'xhttp':
+        return xray_outbound(node, interface)
     if node['type'] not in ('vless', 'hysteria2', 'ss', 'trojan') or node.get('skip-cert-verify') or (node['type'] == 'vless' and not node.get('tls')):
         raise ValueError('Unsupported or insecure entry configuration')
     if node.get('plugin') or (node['type']=='ss' and node.get('cipher') not in ('chacha20-ietf-poly1305','aes-128-gcm','aes-256-gcm')):
@@ -200,39 +224,64 @@ def outbound(node, tag, interface):
 
 
 class Sidecar:
-    """Изолированный sing-box: каждый вход и каждая цепочка на своём локальном SOCKS-порту."""
+    """Изолированный sing-box: каждый вход и каждая цепочка на своём локальном SOCKS-порту.
+
+    Входы с транспортом XHTTP поднимает соседний xray; sing-box ходит к нему по локальному
+    SOCKS, поэтому цепочки через такие входы строятся так же, как через остальные.
+    """
 
     def __init__(self, routes):
-        self.routes, self.ports, self.process, self.folder = routes, {}, None, None
+        self.routes, self.ports, self.processes, self.folder = routes, {}, [], None
+
+    @staticmethod
+    def _port(reserved):
+        listener = socket.socket()
+        listener.bind(('127.0.0.1', 0))
+        reserved.append(listener)
+        return listener.getsockname()[1]
+
+    @staticmethod
+    def _save(path, value):
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, 'w') as stream:
+            json.dump(value, stream)
 
     def __enter__(self):
         self.folder = tempfile.TemporaryDirectory()
-        reserved, inbounds, outbounds, rules = [], [], [], []
+        reserved, inbounds, outbounds, rules, helper = [], [], [], [], {'in': [], 'out': [], 'rules': [], 'ports': []}
         for tag, outbound in self.routes.items():
-            listener = socket.socket()
-            listener.bind(('127.0.0.1', 0))
-            reserved.append(listener)
-            self.ports[tag] = listener.getsockname()[1]
+            self.ports[tag] = self._port(reserved)
+            if outbound.get('type') == 'xray':
+                port = self._port(reserved)
+                helper['ports'].append(port)
+                helper['in'].append({'tag': tag, 'listen': '127.0.0.1', 'port': port, 'protocol': 'socks', 'settings': {'udp': True}})
+                helper['out'].append(dict(outbound['outbound'], tag=tag))
+                helper['rules'].append({'type': 'field', 'inboundTag': [tag], 'outboundTag': tag})
+                outbound = {'type': 'socks', 'version': '5', 'server': '127.0.0.1', 'server_port': port}
             inbounds.append({'type': 'socks', 'tag': 'in-' + tag, 'listen': '127.0.0.1', 'listen_port': self.ports[tag]})
             outbounds.append(dict(outbound, tag=tag))
             rules.append({'inbound': ['in-' + tag], 'action': 'route', 'outbound': tag})
-        config = Path(self.folder.name) / 'sidecar.json'
-        descriptor = os.open(config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(descriptor, 'w') as stream:
-            json.dump({'log': {'level': 'error'}, 'inbounds': inbounds, 'outbounds': outbounds, 'route': {'rules': rules}}, stream)
+        folder = Path(self.folder.name)
+        self._save(folder / 'sidecar.json', {'log': {'level': 'error'}, 'inbounds': inbounds, 'outbounds': outbounds, 'route': {'rules': rules}})
+        if helper['out']:
+            self._save(folder / 'xray.json', {'log': {'loglevel': 'error'}, 'inbounds': helper['in'], 'outbounds': helper['out'],
+                                              'routing': {'rules': helper['rules']}})
         for listener in reserved:
             listener.close()
-        if sh(['sing-box', 'check', '-c', str(config)]).returncode:
+        if sh(['sing-box', 'check', '-c', str(folder / 'sidecar.json')]).returncode:
             self.folder.cleanup()
             raise ValueError('sing-box отклонил проверочную конфигурацию')
-        self.process = subprocess.Popen(['sing-box', 'run', '-c', str(config)],
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        deadline = time.monotonic() + 6
-        for port in self.ports.values():
+        commands = [['sing-box', 'run', '-c', str(folder / 'sidecar.json')]]
+        if helper['out']:
+            commands.append(['xray', 'run', '-c', str(folder / 'xray.json')])
+        for command in commands:
+            self.processes.append(subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        deadline = time.monotonic() + 8
+        for port in list(self.ports.values()) + helper['ports']:
             while True:
-                if self.process.poll() is not None or time.monotonic() > deadline:
+                if any(p.poll() is not None for p in self.processes) or time.monotonic() > deadline:
                     self.__exit__()
-                    raise ValueError('sing-box не поднял локальные порты')
+                    raise ValueError('sing-box или xray не подняли локальные порты')
                 with socket.socket() as connection:
                     if connection.connect_ex(('127.0.0.1', port)) == 0:
                         break
@@ -240,12 +289,13 @@ class Sidecar:
         return self
 
     def __exit__(self, *_):
-        if self.process and self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
+        for process in self.processes:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
         self.folder.cleanup()
 
 
@@ -305,6 +355,7 @@ def udp_exit_ip(port, timeout=6):
 
 
 STAGES = {'dns': 'имя сервера больше не существует в DNS',
+          'xray': 'для транспорта XHTTP нужен xray: brew install xray',
           'config': 'транспорт входа не поддержан проверкой',
           'tcp': 'сервер недоступен: TCP-соединение не устанавливается',
           'tls': 'TCP проходит, TLS-рукопожатие не завершается: блокировка по пути или сервер выключен',
@@ -316,6 +367,9 @@ def prepare_entries(nodes, interface, gateway=None):
     """Имя → (outbound, адрес, порт, SNI) для входов, которые можно проверить, и имя → этап отказа для остальных."""
     ready, failed = {}, {}
     for name, node in nodes.items():
+        if node.get('network') == 'xhttp' and not shutil.which('xray'):
+            failed[name] = 'xray'
+            continue
         try:
             route = entry_route(dict(node, name=name), interface, gateway)
         except (ValueError, KeyError, OSError):

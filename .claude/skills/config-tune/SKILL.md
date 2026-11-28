@@ -63,7 +63,13 @@ AUTO takes the first entry that answers, so order is priority.
 - A second provider near the top is worth a small speed cost: when Blanc as a
   whole has trouble, AUTO needs somewhere else to go. Check what the second
   provider currently offers in a supported transport; the survey lists what it
-  skipped and why.
+  skipped and why. Supported are VLESS over TCP/Reality, WebSocket and XHTTP
+  (XHTTP entries are probed through `xray`); mux variants are not.
+- A transport the profile has never carried on a device needs a native check
+  before it goes into the main profile: success in sing-box or xray does not prove
+  Shadowrocket reads our line the same way. Publish a separate test file with
+  `build_personal.py --filename <name>.conf --output-dir out/<dir>` and have the
+  user try it first.
 
 **AI entries (`isp_entries`, two: primary and manual reserve).**
 - All chain requests with the pinned IP, UDP working, download completing.

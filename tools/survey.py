@@ -34,6 +34,7 @@ SCREEN_ROUNDS, FINAL_ROUNDS, FINALISTS = 3, 5, 12
 CHAIN_LIMIT = 3      # у IPRoyal четыре адреса-источника; один запас оставляем живому устройству
 MIN_MBPS = 5.0       # ниже этого на загрузке 5 МБ сервер считается слабым
 KEEP_WITHIN = 1.5    # текущий сервер остаётся, пока он не медленнее лучшего в полтора раза
+KEEP_SLACK = 0.3     # или не более чем на столько секунд: такую разницу человек не заметит
 AUTO_URL = 'https://www.gstatic.com/generate_204'
 
 
@@ -119,7 +120,8 @@ def propose(rows, pool, size):
     best = ranked[0]['median'] if ranked else 0
     # Пул не перетряхиваем из-за сотых долей секунды: текущие серверы остаются, пока они
     # проходят все проверки и не заметно медленнее лучшего. Меняем только выбывших.
-    general = [k for k in pool['general'] if k in by_key and eligible_general(by_key[k]) and by_key[k]['median'] <= best * KEEP_WITHIN]
+    limit = max(best * KEEP_WITHIN, best + KEEP_SLACK)
+    general = [k for k in pool['general'] if k in by_key and eligible_general(by_key[k]) and by_key[k]['median'] <= limit]
     # Два входа с одним и тем же выходом — не резерв друг другу, поэтому выходы не повторяем.
     places = {by_key[k]['place'] for k in general}
     for row in ranked:

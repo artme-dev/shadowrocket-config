@@ -70,7 +70,7 @@ def validate_body(body, settings, voice, base):
         require(options.get('udp') == '1', 'Every pool/exit node must advertise UDP')
         if fields[0] == 'vless':
             require(options.get('tls') == 'true', 'VLESS first hop must be encrypted')
-            if options.get('obfs') == 'websocket':
+            if options.get('obfs') in ('websocket', 'xhttp'):
                 require('obfs-uri' in options and 'path' not in options, 'Incorrect native WebSocket path mapping')
         if fields[0] == 'ss':
             require(options.get('method') in ('chacha20-ietf-poly1305','aes-128-gcm','aes-256-gcm'), 'Unsupported Shadowsocks encryption')
