@@ -28,16 +28,6 @@ def fetch(url_file: str, user_agent: str) -> list[dict]:
         return yaml.safe_load(resp.read())["proxies"]
 
 
-def xeovo_servers() -> dict[str, list[dict]]:
-    by_id: dict[str, list[dict]] = {}
-    for p in fetch("source.url", "Shadowrocket"):
-        # У каждого сервера два VLESS-варианта: старый (ws-path) и новый (ws-opts) — берём новый
-        if (p["type"] == "vless" and "ws-opts" in p) or p["type"] == "hysteria2":
-            # "🇫🇮 xeovo fi-global1 (VLESS (WS+TLS))" → "fi-global1"
-            by_id.setdefault(p["name"].split(" xeovo ", 1)[1].split(" (", 1)[0], []).append(p)
-    return by_id
-
-
 def blanc_servers() -> dict[str, list[dict]]:
     # Clash-формат Blanc отдаёт только клиентам Clash, Shadowrocket получает vless://-ссылки
     by_id: dict[str, list[dict]] = {}
@@ -81,8 +71,6 @@ def main() -> None:
     selected_profiles = {args.profile: profiles[args.profile]} if args.profile else profiles
     wanted = [server for profile in selected_profiles.values() for server in profile['servers']]
     by_id = {}
-    if any(not server.startswith('blanc:') for server in wanted):
-        by_id.update(xeovo_servers())
     if any(server.startswith('blanc:') for server in wanted):
         by_id.update(blanc_servers())
     (ROOT / "out").mkdir(exist_ok=True)

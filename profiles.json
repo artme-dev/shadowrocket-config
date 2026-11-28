@@ -19,9 +19,6 @@
     "title": "artem-personal",
     "gist": null,
     "servers": [
-      "us-lv-GlobalCDN2",
-      "us-nyc-global4",
-      "us-lv-hysteria1",
       "blanc:Алматы",
       "blanc:Нью-Йорк",
       "blanc:Франкфурт-на-Майне"
