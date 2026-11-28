@@ -134,9 +134,9 @@ def main():
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',type=Path,default=root/'out/artme.conf')
-    parser.add_argument('--settings',type=Path,default=root/'personal/artme.json')
+    parser.add_argument('--settings',type=Path,default=root/'profiles/personal.json')
     parser.add_argument('--voice',type=Path,required=True)
-    parser.add_argument('--base', type=Path, default=root/'artme.conf')
+    parser.add_argument('--base', type=Path, default=root/'profiles/base.conf')
     args = parser.parse_args()
     report = validate_body(args.config.read_text(),json.loads(args.settings.read_text()),json.loads(args.voice.read_text()),args.base.read_text())
     print(json.dumps({'semantic_validation':'pass',**report},indent=2))

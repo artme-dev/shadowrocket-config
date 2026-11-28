@@ -4,8 +4,8 @@ import ipaddress,json,os
 from pathlib import Path
 import subprocess
 ROOT=Path(__file__).resolve().parents[1]
-settings=json.loads((ROOT/'personal/artme.json').read_text())
-secrets=json.loads((ROOT/'personal/secrets.local.json').read_text())
+settings=json.loads((ROOT/'profiles/personal.json').read_text())
+secrets=json.loads((ROOT/'profiles/secrets.local.json').read_text())
 body=(ROOT/'out/artme.conf').read_text()
 nodes=json.loads((ROOT/'out/artme-nodes.json').read_text())
 target=ROOT/'out/mac-guards';target.mkdir(parents=True,exist_ok=True,mode=0o700)

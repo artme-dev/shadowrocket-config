@@ -1,4 +1,5 @@
-/personal/secrets.local.json
-/personal/publish.local.json
 /out/
+/profiles/*.local.json
+/.claude/settings.local.json
 __pycache__/
+.DS_Store

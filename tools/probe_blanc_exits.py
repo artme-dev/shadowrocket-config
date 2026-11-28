@@ -8,11 +8,11 @@ Blanc сам уводит OpenAI на отдельный выход, поэто�
 что страна выхода. Скрипт поднимает локальный sing-box (по SOCKS-порту на сервер) мимо правил Shadowrocket
 и через каждый сервер спрашивает Cloudflare /cdn-cgi/trace.
 К входам Blanc sing-box ходит напрямую через Wi-Fi (IFACE, по умолчанию en0), как сам Shadowrocket:
-через туннель Shadowrocket входы рвут соединение (EOF). Другой интерфейс: IFACE=en1 uv run probe.py
+через туннель Shadowrocket входы рвут соединение (EOF). Другой интерфейс: IFACE=en1 uv run tools/probe_blanc_exits.py
 
 Нужен sing-box: brew install sing-box
-Запуск: uv run probe.py              — все серверы
-        uv run probe.py Алматы Токио — только эти города
+Запуск: uv run tools/probe_blanc_exits.py              — все серверы
+        uv run tools/probe_blanc_exits.py Алматы Токио — только эти города
 """
 import json
 import os
@@ -25,7 +25,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from build import blanc_servers
+from build_subscriptions import load_blanc
 
 BASE_PORT = 20000
 IFACE = os.environ.get("IFACE", "en0")
@@ -87,7 +87,7 @@ def wait_port(port: int, timeout: float = 10) -> bool:
 def main() -> None:
     if not shutil.which("sing-box"):
         sys.exit("Нужен sing-box: brew install sing-box")
-    by_id = blanc_servers()
+    by_id = load_blanc()
     wanted = sys.argv[1:]
     ids = [f"blanc:{c}" for c in wanted] if wanted else sorted(by_id)
     missing = [i for i in ids if i not in by_id]

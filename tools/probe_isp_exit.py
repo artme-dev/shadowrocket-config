@@ -1,6 +1,6 @@
 """Probe the configured ISP SOCKS5 through the existing OS route; never change it.
 
-Credentials stay in personal/secrets.local.json. No API keys or accounts are used.
+Credentials stay in profiles/secrets.local.json. No API keys or accounts are used.
 """
 import argparse
 import datetime
@@ -13,7 +13,7 @@ import struct
 import time
 from pathlib import Path
 
-from assemble_artme import private_write
+from build_personal import private_write
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = [
@@ -132,13 +132,13 @@ def main():
     parser.add_argument('--trials', type=int, choices=range(1, 11), default=3, metavar='1–10')
     args = parser.parse_args()
 
-    settings = json.loads((ROOT / 'personal/artme.json').read_text())
+    settings = json.loads((ROOT / 'profiles/personal.json').read_text())
     route = settings['routes'][args.route]
     if route['mode'] != 'isp':
-        parser.error(f'{args.route} has no ISP exit in personal/artme.json')
-    secrets_path = ROOT / 'personal/secrets.local.json'
+        parser.error(f'{args.route} has no ISP exit in profiles/personal.json')
+    secrets_path = ROOT / 'profiles/secrets.local.json'
     if not secrets_path.is_file():
-        parser.error('Missing local personal/secrets.local.json')
+        parser.error('Missing local profiles/secrets.local.json')
     credentials = json.loads(secrets_path.read_text())['exits'][route['exit']]
     target = next(target for target in TARGETS if target[0] == args.target)
     started = datetime.datetime.now().astimezone()

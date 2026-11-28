@@ -66,7 +66,7 @@ Xeovo без помещения медленного Сингапура пере
 ## Артефакты и воспроизведение
 
 Полные входы, сырые результаты, конфиги и ссылка на отдельный тестовый профиль
-сохранены в ignored `out/entry-pool/`. Основной `personal/artme.json` и опубликованный
+сохранены в ignored `out/entry-pool/`. Основной `profiles/personal.json` и опубликованный
 `artme.conf` этим отбором не заменялись. Копия с пулом называется `artme-pool-test.conf`.
 Её правила, DNS, ISP и retained узлы совпадают с основным профилем; отличается
 набор входов, порядок AUTO и собственный update-url. На Mac она не активировалась.
@@ -87,7 +87,7 @@ python3 tools/benchmark_entries.py \
 Сборка отдельного кандидата:
 
 ```sh
-uv run tools/assemble_artme.py \
+uv run tools/build_personal.py \
   --settings out/entry-pool/pool-candidate.settings.json \
   --filename artme-pool-test.conf --output-dir out/entry-pool/build \
   --sources-dir out/finalization/sources

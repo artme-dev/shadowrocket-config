@@ -176,7 +176,7 @@ struct Paths {
     let home: URL
     static var current: Paths {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        return Paths(root: home.appendingPathComponent("custom-network/shadowrocket-config"), home: home)
+        return Paths(root: home.appendingPathComponent("custom-network"), home: home)
     }
     var status: URL { home.appendingPathComponent("Library/Caches/ai-watch/status.json") }
     var policy: URL { root.appendingPathComponent("out/mac-guards/policy.json") }

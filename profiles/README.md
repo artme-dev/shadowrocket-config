@@ -1,4 +1,4 @@
-# Персональный artme.conf
+# Профили: персональный artme.conf и подписки с серверами
 
 Семейная подписка `artem-public` содержит только серверы и не меняется этой сборкой.
 Персональный `artme.conf` — полный профиль с серверами, правилами и цепочками,
@@ -59,11 +59,13 @@ DIRECT → сайт напрямую
 
 | Файл | Назначение |
 |---|---|
-| `artme.json` | Серверы, приоритет AUTO, исходный ручной выбор, ISP для категорий |
+| `personal.json` | Серверы, приоритет AUTO, исходный ручной выбор, ISP для категорий |
 | `secrets.local.json` | URLs подписок, проверенные узлы Durev и Xeovo в `pinned_nodes`, `exits.<ключ>.server/port/username/password`; Git игнорирует |
 | `publish.local.json` | `owner`, `gist` персональной публикации; Git игнорирует |
-| `../artme.conf` | Базовые DNS и правила; это прежний профиль, не полный персональный файл |
-| `../tools/assemble_artme.py` | Преобразование подписок и сборка полного профиля |
+| `base.conf` | Базовые DNS и правила; это прежний профиль, не полный персональный файл |
+| `zoom.list` | IP-диапазоны Zoom, встраиваются в профиль |
+| `subscriptions.json` | Состав подписок «только серверы», см. раздел ниже |
+| `../tools/build_personal.py` | Преобразование подписок и сборка полного профиля |
 
 Для замены ISP одной категории добавить реквизиты в локальный файл секретов и
 поменять `routes.OPENAI.exit` или `routes.CLAUDE.exit`. Для приоритета другого VPN
@@ -75,9 +77,12 @@ DIRECT → сайт напрямую
 Из корня репозитория:
 
 ```sh
-uv run tools/assemble_artme.py
-uv run tools/assemble_artme.py --publish
+uv run tools/build_personal.py
+uv run tools/build_personal.py --publish
 ```
+
+Активный аккаунт `gh` должен совпадать с владельцем гиста. Без глобального
+переключения: `GH_TOKEN=$(gh auth token -u artme-dev) uv run tools/build_personal.py --publish`.
 
 Результат `out/artme.conf` имеет права 600. Публикация проверяет владельца и
 `public=false`, сохраняет прежнее содержимое в `out/publication-before.private.json`,
@@ -99,7 +104,7 @@ AI в Shadowrocket устранена: после ручного переклю�
 Для повторения текущей сборки из сохранённых снимков:
 
 ```sh
-uv run tools/assemble_artme.py --sources-dir out/pool-audit --base out/pool-audit/base.conf
+uv run tools/build_personal.py --sources-dir out/pool-audit --base out/pool-audit/base.conf
 ```
 
 Обычная подписка на серверы не заменяет полный Config-профиль с правилами.
@@ -170,3 +175,34 @@ ISP не прошёл, хотя напрямую через HY2 и в отдел
 Новая общая реализация watcher/kill switch: [mac-guards](../mac-guards/README.md).
 Она устанавливается отдельно от Config и не переносится на iPhone.
 Состояние и приёмка: [5 ноября](../docs/network-lab/2026-11-05/README.md).
+
+## Подписки с серверами
+
+Отдельные от персонального профиля подписки: только список серверов, без правил
+и ISP-выходов. Ссылки у людей не меняются — после публикации достаточно нажать
+Update в Shadowrocket.
+
+| Подписка | Для кого | Что внутри |
+|---|---|---|
+| `artem-public` | семья и те, кому раздаём | 10 серверов Blanc VLESS Reality |
+| `artem-personal` | прежняя личная подписка с узлами | Blanc: Алматы, Нью-Йорк, Франкфурт |
+
+```sh
+uv run tools/build_subscriptions.py --dry-run               # собрать в out/subscriptions/
+uv run tools/build_subscriptions.py --profile artem-public  # опубликовать одну
+```
+
+- Состав задаёт `subscriptions.json`: `title` — название в Shadowrocket, `gist` —
+  ID гиста (`null` создаст новый и запишет ID обратно), `servers` — серверы вида
+  `blanc:<город>`, например `blanc:Стокгольм`.
+- Ссылка подписки Blanc берётся из `secrets.local.json` (`providers.blanc`), та же,
+  что у персональной сборки.
+- Заменить сервер — поправить `servers` и опубликовать. Новый человек — добавить
+  подписку с `"gist": null`, опубликовать и отдать напечатанную `sub://`-ссылку.
+- В `artem-public` не больше одного сервера на страну.
+- Blanc обновляет ключи сам, поэтому опубликованный снимок устаревает: если
+  серверы подписки перестали работать, пересобрать и опубликовать заново.
+- raw-ссылки гистов кэшируются около 5 минут.
+
+Какие города Blanc откуда выпускают обычный трафик и OpenAI, показывает
+`uv run tools/probe_blanc_exits.py [город ...]` (нужен `sing-box`).

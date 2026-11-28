@@ -4,11 +4,11 @@
 # ///
 """Assemble one complete private artme.conf. No device operations or network tests.
 
-uv run tools/assemble_artme.py
-uv run tools/assemble_artme.py --publish
+uv run tools/build_personal.py
+uv run tools/build_personal.py --publish
 
-Public inputs: artme.conf (base rules), personal/artme.json, rules/zoom.list.
-Private inputs: personal/secrets.local.json and personal/publish.local.json.
+Public inputs: profiles/base.conf (base rules), profiles/personal.json, profiles/zoom.list.
+Private inputs: profiles/secrets.local.json and profiles/publish.local.json.
 The complete output contains secrets and is always written under ignored out/.
 """
 import argparse
@@ -301,8 +301,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--publish', action='store_true')
     parser.add_argument('--sources-dir', type=Path, help='Use provider snapshots already downloaded for this assembly')
-    parser.add_argument('--base', type=Path, default=ROOT / 'artme.conf', help='Base rules used for this release')
-    parser.add_argument('--settings', type=Path, default=ROOT / 'personal/artme.json')
+    parser.add_argument('--base', type=Path, default=ROOT / 'profiles/base.conf', help='Base rules used for this release')
+    parser.add_argument('--settings', type=Path, default=ROOT / 'profiles/personal.json')
     parser.add_argument('--filename', default='artme.conf', help='Separate .conf filename for a reviewable candidate')
     parser.add_argument('--output-dir', type=Path, default=ROOT / 'out')
     args = parser.parse_args()
@@ -312,8 +312,8 @@ def main():
     if output != ROOT / 'out' and ROOT / 'out' not in output.parents:
         raise ValueError('Complete private profiles must be written under ignored out/')
     settings = json.loads(args.settings.read_text())
-    secrets = json.loads((ROOT / 'personal/secrets.local.json').read_text())
-    target = json.loads((ROOT / 'personal/publish.local.json').read_text())
+    secrets = json.loads((ROOT / 'profiles/secrets.local.json').read_text())
+    target = json.loads((ROOT / 'profiles/publish.local.json').read_text())
     owner, gist = target['owner'], target['gist']
     update_url = f'https://gist.githubusercontent.com/{owner}/{gist}/raw/{args.filename}'
     providers = {node['provider'] for node in settings['servers'] if not node.get('pinned')}
@@ -328,8 +328,8 @@ def main():
             voice = json.loads(response.read())
     base = args.base.read_text()
     body, nodes = assemble(base, settings, secrets, sources,
-                           update_url, (ROOT / 'rules/zoom.list').read_text(), voice)
-    from validate_artme import validate_body
+                           update_url, (ROOT / 'profiles/zoom.list').read_text(), voice)
+    from validate_personal import validate_body
     validation = validate_body(body, settings, voice, base)
     private_write(output / 'semantic-validation.private.json', json.dumps(validation, indent=2) + '\n')
     path = output / args.filename

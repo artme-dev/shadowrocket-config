@@ -1,8 +1,9 @@
 # Watcher и kill switch для финального artme.conf
 
-Новая общая реализация заменяет старые `~/custom-network/ai-watch`,
-`openai-killswitch` и `anthropic-killswitch`. Совместимые пользовательские входы
-watch.sh, codex-guard и claude-guard направлены сюда. Установлено пользователем 5 ноября 2026. Живые проверки подтвердили правильный
+Общая реализация заменила прежние отдельные `ai-watch`, `openai-killswitch` и
+`anthropic-killswitch`; их папки удалены 28 ноября 2026, копия лежит в ignored
+`out/archive/`. Запуск `codex` идёт через alias в `~/.zshrc` на
+`guard.py gate OPENAI`. Установлено пользователем 5 ноября 2026. Живые проверки подтвердили правильный
 ISP на реальных хостах и блокировку новых прямых TCP-подключений к OpenAI/Claude
 с ростом счётчиков PF. Новый LaunchDaemon/LaunchAgent загружены, старые задания
 250/251 отключены. Доказательства: ignored out/mac-guards/acceptance.json.
@@ -23,7 +24,7 @@ ISP на реальных хостах и блокировку новых пря
   ожидаемого IP на реальных хостах. Обычный codex-guard использует существующий alias.
 
 Ожидаемый IP не зашит в код: prepare.py получает его из того же локального
-`personal/secrets.local.json`, который используется сборщиком. Политика создаётся
+`profiles/secrets.local.json`, который используется сборщиком. Политика создаётся
 в ignored `out/mac-guards/policy.json`; root получает отдельную защищённую копию.
 Она предполагает, что IP SOCKS5-сервера совпадает с фактическим ISP-выходом — для
 принятого IPRoyal это подтверждено. При другом провайдере сначала проверить факт.
@@ -56,7 +57,7 @@ ISP на реальных хостах и блокировку новых пря
 В обычном Terminal, от имени artem, **без sudo перед командой**:
 
 ```sh
-/Users/artem/custom-network/shadowrocket-config/mac-guards/enable.sh
+/Users/artem/custom-network/mac-guards/enable.sh
 ```
 
 Скрипт:
@@ -106,7 +107,7 @@ PF продолжает блокировать известные AI-IP вне V
 ## Аварийное выключение
 
 ```sh
-/Users/artem/custom-network/shadowrocket-config/mac-guards/off.sh
+/Users/artem/custom-network/mac-guards/off.sh
 ```
 
 Отключает только наши задания/правила; не выключает VPN и не включает старые задания.

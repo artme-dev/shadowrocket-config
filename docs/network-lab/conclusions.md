@@ -13,7 +13,7 @@ Blanc Amsterdam → Almaty → остальные Blanc → Xeovo. Сравне�
 но AI через нативный Proxy Pass оставался медленным. Причина этой дополнительной
 задержки пока не установлена; кэширование выбора родителя — гипотеза.
 Новая публикация не применялась на устройстве, VPN не перезапускался.
-Текущий порядок и статус применения: [персональная инструкция](../../personal/README.md).
+Текущий порядок и статус применения: [персональная инструкция](../../profiles/README.md).
 
 ## Цель и окончательная схема
 
@@ -167,15 +167,15 @@ DNS сохранён; полная изоляция DNS не доказана. �
 
 ## Управление, обновление и откат
 
-Рабочая инструкция: [personal/README.md](../../personal/README.md).
+Рабочая инструкция: [profiles/README.md](../../profiles/README.md).
 
 | Действие | Где менять |
 |---|---|
-| Состав и порядок входов | personal/artme.json: servers, rotation.priority |
+| Состав и порядок входов | profiles/personal.json: servers, rotation.priority |
 | Выбор входа по умолчанию | rotation.selected; затем проверить сохранённый выбор в UI |
-| Другой ISP для одной категории | personal/secrets.local.json и routes.OPENAI/CLAUDE.exit |
-| Правила/DNS | корневой artme.conf — база сборки; Zoom — rules/zoom.list |
-| Сборка/публикация | tools/assemble_artme.py; проверка — tools/validate_artme.py |
+| Другой ISP для одной категории | profiles/secrets.local.json и routes.OPENAI/CLAUDE.exit |
+| Правила/DNS | profiles/base.conf — база сборки; Zoom — profiles/zoom.list |
+| Сборка/публикация | tools/build_personal.py; проверка — tools/validate_personal.py |
 | Персональная ссылка | локальный out/artme-url.txt |
 
 Правка Git-исходников не равна обновлению устройства. Последовательность:

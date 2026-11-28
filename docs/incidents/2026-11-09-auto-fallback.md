@@ -10,7 +10,7 @@ The 11 November comparison again found Amsterdam stable and Xeovo Netherlands
 variable. Germany Trojan failed both attempts. The published personal config
 was changed to prioritize Amsterdam, then Almaty, then the remaining Blanc
 entries before Xeovo. The published profile was checked byte-for-byte. The
-change only reordered AUTO. See `8e39e9d` and the [personal profile guide](../../personal/README.md).
+change only reordered AUTO. See `8e39e9d` and the [personal profile guide](../../profiles/README.md).
 
 Private evidence is under `out/diagnostics/2026-11-09/`,
 `out/diagnostics/2026-11-11/`, and `out/recovery/2026-11-11/`.
