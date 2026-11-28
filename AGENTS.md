@@ -30,8 +30,8 @@ GitHub remote of this repository is public.
   chosen and publishes only a candidate whose AI chain shows the fixed exit.
   `tools/survey.py` measures servers to change the pool itself; that choice is the
   user's. Publishing changes what every device downloads: confirm it unless the
-  user asked for it or it is their scheduled refresh (`nightly/`, a LaunchAgent
-  that runs `refresh.py --publish` at 04:00 and is bound to this checkout's path).
+  user asked for it or it is their scheduled refresh (`scheduled/`, a LaunchAgent
+  that runs `refresh.py --publish` daily at 11:00 and is bound to this checkout's path).
 - For "the network is broken" start with `python3 tools/netcheck.py`: it probes each
   link read-only and names the earliest broken one. It needs no VPN change.
 - Record the time, route, target, expected exit, timings and sample count for

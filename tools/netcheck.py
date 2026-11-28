@@ -294,8 +294,8 @@ def check_freshness(report, uid):
         hours = (datetime.datetime.now().astimezone() - published).total_seconds() / 3600
         report.add('guards', 'Возраст профиля', True if hours < 36 else 'warn',
                    'опубликован %.0f ч назад%s' % (hours, '' if hours < 36 else ' — пора обновить: uv run tools/refresh.py --publish'))
-    report.add('guards', 'Ночное обновление', True if scheduled else None,
-               'расписание загружено' if scheduled else 'не включено: nightly/enable.sh')
+    report.add('guards', 'Обновление по расписанию', True if scheduled else None,
+               'расписание загружено' if scheduled else 'не включено: scheduled/enable.sh')
 
 
 def check_guards(report, context):

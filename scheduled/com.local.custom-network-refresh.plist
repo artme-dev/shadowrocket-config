@@ -3,9 +3,9 @@
 <plist version="1.0"><dict>
   <key>Label</key><string>com.local.custom-network-refresh</string>
   <key>ProgramArguments</key><array>
-    <string>/bin/sh</string><string>/Users/artem/custom-network/nightly/refresh.sh</string></array>
+    <string>/bin/sh</string><string>/Users/artem/custom-network/scheduled/refresh.sh</string></array>
   <!-- Местное время. Если Mac в это время спит, launchd запустит задание при пробуждении. -->
-  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>0</integer></dict>
   <key>ProcessType</key><string>Background</string>
   <key>StandardOutPath</key><string>/Users/artem/Library/Logs/custom-network-refresh.log</string>
   <key>StandardErrorPath</key><string>/Users/artem/Library/Logs/custom-network-refresh.log</string>
