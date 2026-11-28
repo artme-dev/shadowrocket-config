@@ -24,7 +24,8 @@ OpenAI и Claude должны видеть только закреплённый
 | Папка | Назначение |
 | --- | --- |
 | `profiles/` | Что мы хотим получить: состав входов и маршруты, базовые правила, списки серверов подписок, локальные секреты |
-| `tools/` | Сборка, проверка и публикация профилей; пробы входов и выхода |
+| `tools/` | Сборка, проверка и публикация профилей; диагностика цепочки `netcheck.py`, пробы входов и выхода |
+| `.claude/skills/` | Скиллы Claude Code для этого репозитория |
 | `mac-guards/` | Watcher и системный kill switch на Mac |
 | `mac-status/` | AI Network — монитор в строке меню, только просмотр |
 | `docs/` | Состояние, инциденты, исследования, архив измерений |
@@ -61,7 +62,26 @@ uv run tools/build_subscriptions.py --profile artem-public  # собрать и 
 GH_TOKEN=$(gh auth token -u artme-dev) uv run tools/build_personal.py --publish
 ```
 
-Проверки отдельных звеньев:
+## Когда сеть не работает
+
+```sh
+python3 tools/netcheck.py            # вся лестница и вывод, какое звено сломано
+python3 tools/netcheck.py live       # что приложения видят сейчас через Shadowrocket
+python3 tools/netcheck.py link       # физическая сеть до VPN
+python3 tools/netcheck.py entries    # каждый VPN-вход отдельно, мимо Shadowrocket
+python3 tools/netcheck.py chain      # вход → ISP → сервис отдельно, мимо Shadowrocket
+python3 tools/netcheck.py guards     # watcher и kill switch
+python3 tools/netcheck.py history    # что и когда ломалось по журналу watcher
+```
+
+Проверка ничего не меняет и работает без Claude: нужны системный `python3`,
+`curl` и `sing-box`. Это важно, потому что сам Claude ходит через ту же цепочку.
+`--deep` добавляет резервные ISP-входы и загрузку 1 МБ. Через `uv run`
+неработающие входы дополнительно проверяются со свежими ключами из подписки —
+так видно, устарел ли опубликованный профиль. В Claude Code то же делает скилл
+`/net-check`, который ещё и объясняет результат.
+
+Более узкие пробы:
 
 ```sh
 python3 tools/probe_isp_exit.py --route OPENAI --target chatgpt  # выход ISP через текущий маршрут ОС

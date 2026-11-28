@@ -67,6 +67,9 @@ def outbound(node, tag, interface):
                 'password': node['password'], 'tls': tls, 'bind_interface': interface}
     entry = {'type': 'vless', 'tag': tag, 'server': str(address), 'server_port': node['port'],
              'uuid': node['uuid'], 'tls': tls, 'bind_interface': interface}
+    if node.get('alpn') == 'http/1.1':
+        # WebSocket entries behind a CDN negotiate h2 otherwise and the upgrade fails.
+        tls['alpn'] = ['http/1.1']
     if node.get('flow'):
         entry['flow'] = node['flow']
     if node.get('network') == 'ws':

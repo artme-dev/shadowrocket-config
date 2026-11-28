@@ -366,6 +366,10 @@ def main():
             if stored.get('truncated') or stored['content'] != content:
                 raise ValueError('Published file could not be verified byte-for-byte')
         private_write(output / 'artme-url.txt', update_url + '\n')
+        if args.filename == 'artme.conf':
+            # What devices actually download; later local builds must not overwrite this record.
+            private_write(ROOT / 'out/published/artme.conf', body)
+            private_write(ROOT / 'out/published/artme-nodes.json', json.dumps(nodes, ensure_ascii=False, indent=2) + '\n')
         print(f'Published and verified {args.filename} in existing secret personal Gist. Other files unchanged.')
 
 
