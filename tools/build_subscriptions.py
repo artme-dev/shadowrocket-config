@@ -17,7 +17,8 @@ import json
 import subprocess
 from pathlib import Path
 
-from build_personal import private_write, provider_nodes
+import sources
+from sources import private_write
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / 'profiles/subscriptions.json'
@@ -36,10 +37,30 @@ def blanc_servers(source: list[dict]) -> dict[str, list[dict]]:
 def load_blanc(sources_dir: Path | None = None) -> dict[str, list[dict]]:
     """Свежая подписка Blanc или её сохранённый снимок blanc-source.json."""
     if sources_dir:
-        return blanc_servers(json.loads((sources_dir / 'blanc-source.json').read_text()))
+        return blanc_servers(json.loads((Path(sources_dir) / 'blanc-source.json').read_text()))
     secrets = json.loads((ROOT / 'profiles/secrets.local.json').read_text())
-    # Clash-формат Blanc отдаёт только клиентам Clash, Shadowrocket получает vless://-ссылки
-    return blanc_servers(provider_nodes('blanc', secrets['providers']['blanc']))
+    return blanc_servers(sources.fetch('blanc', secrets['providers']['blanc']))
+
+
+def build(output: Path, sources_dir: Path | None = None, only: str | None = None) -> dict[str, dict]:
+    """Собрать подписки в output. Возвращает имя → {profile, nodes, path}."""
+    import yaml
+    profiles = json.loads(PROFILES.read_text())
+    if only and only not in profiles:
+        raise ValueError('Unknown profile')
+    by_id = load_blanc(sources_dir)
+    built = {}
+    for name, profile in ({only: profiles[only]} if only else profiles).items():
+        missing = [s for s in profile['servers'] if s not in by_id]
+        if missing:
+            raise ValueError(f"Нет в подписках: {', '.join(missing)}")
+        selected = [p for s in profile['servers'] for p in by_id[s]]
+        path = Path(output) / f'{name}.yml'
+        # Та же структура, что у подписок провайдеров: proxies + группа с ними
+        group = {'name': profile.get('title', name), 'proxies': [p['name'] for p in selected], 'type': 'select'}
+        private_write(path, yaml.safe_dump({'proxies': selected, 'proxy-groups': [group]}, allow_unicode=True, sort_keys=False))
+        built[name] = {'profile': profile, 'nodes': selected, 'path': path}
+    return built
 
 
 def gh(*args: str, stdin: str | None = None) -> str:
@@ -49,52 +70,45 @@ def gh(*args: str, stdin: str | None = None) -> str:
     return result.stdout.strip()
 
 
-def upload(name: str, profile: dict, path: Path, owner: str) -> str:
-    if profile['gist']:
-        gh('gist', 'edit', profile['gist'], '--filename', GIST_FILE, str(path))
-    else:
-        created = gh('gist', 'create', '--desc', f'sub {name}', '--filename', GIST_FILE, '-', stdin=path.read_text())
-        profile['gist'] = created.rstrip('/').rsplit('/', 1)[1]
-    return f"https://gist.githubusercontent.com/{owner}/{profile['gist']}/raw/{GIST_FILE}"
+def publish(built: dict[str, dict]) -> dict[str, str]:
+    """Залить собранные подписки в их гисты. Возвращает имя → raw-ссылка."""
+    # Гисты принадлежат тому же аккаунту, что и персональный профиль; чужой активный
+    # аккаунт gh создал бы новый гист с ключами не там.
+    owner = json.loads((ROOT / 'profiles/publish.local.json').read_text())['owner']
+    if gh('api', 'user', '--jq', '.login') != owner:
+        raise ValueError('Unexpected GitHub account')
+    profiles = json.loads(PROFILES.read_text())
+    urls = {}
+    for name, item in built.items():
+        gist = profiles[name]['gist']
+        if gist:
+            gh('gist', 'edit', gist, '--filename', GIST_FILE, str(item['path']))
+        else:
+            created = gh('gist', 'create', '--desc', f'sub {name}', '--filename', GIST_FILE, '-', stdin=item['path'].read_text())
+            profiles[name]['gist'] = gist = created.rstrip('/').rsplit('/', 1)[1]
+            PROFILES.write_text(json.dumps(profiles, indent=2, ensure_ascii=False) + '\n')
+        stored = json.loads(gh('api', f'gists/{gist}'))['files'][GIST_FILE]
+        if stored.get('truncated') or stored['content'] != item['path'].read_text():
+            raise ValueError(f'Published subscription {name} could not be verified byte-for-byte')
+        private_write(ROOT / 'out/published/subscriptions' / f'{name}.yml', item['path'].read_text())
+        urls[name] = f'https://gist.githubusercontent.com/{owner}/{gist}/raw/{GIST_FILE}'
+    return urls
 
 
 def main() -> None:
-    import yaml
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--dry-run', action='store_true', help='Только собрать, без публикации')
     parser.add_argument('--profile', help='Собрать и опубликовать только эту подписку')
     parser.add_argument('--sources-dir', type=Path, help='Взять blanc-source.json из сохранённого снимка')
     args = parser.parse_args()
-    profiles = json.loads(PROFILES.read_text())
-    if args.profile and args.profile not in profiles:
-        parser.error('Unknown profile')
-    selected_profiles = {args.profile: profiles[args.profile]} if args.profile else profiles
-    by_id = load_blanc(args.sources_dir)
-    owner = None
+    built = build(ROOT / 'out/subscriptions', args.sources_dir, args.profile)
+    for name, item in built.items():
+        print(f"{name}: {len(item['nodes'])} серверов → {item['path'].relative_to(ROOT)}")
     if not args.dry_run:
-        # Гисты принадлежат тому же аккаунту, что и персональный профиль; чужой активный
-        # аккаунт gh создал бы новый гист с ключами не там.
-        owner = json.loads((ROOT / 'profiles/publish.local.json').read_text())['owner']
-        if gh('api', 'user', '--jq', '.login') != owner:
-            raise ValueError('Unexpected GitHub account')
-
-    for name, profile in selected_profiles.items():
-        missing = [s for s in profile['servers'] if s not in by_id]
-        if missing:
-            raise ValueError(f"Нет в подписках: {', '.join(missing)}")
-        selected = [p for s in profile['servers'] for p in by_id[s]]
-        path = ROOT / 'out/subscriptions' / f'{name}.yml'
-        # Та же структура, что у подписок провайдеров: proxies + группа с ними
-        group = {'name': profile.get('title', name), 'proxies': [p['name'] for p in selected], 'type': 'select'}
-        private_write(path, yaml.safe_dump({'proxies': selected, 'proxy-groups': [group]}, allow_unicode=True, sort_keys=False))
-        print(f'{name}: {len(selected)} серверов → {path.relative_to(ROOT)}')
-        if not args.dry_run:
-            url = upload(name, profile, path, owner)
+        for name, url in publish(built).items():
+            title = built[name]['profile'].get('title', name)
             # sub:// — ссылка импорта Shadowrocket: base64 от URL подписки, после # — название
-            print(f"  {url}\n  sub://{base64.b64encode(url.encode()).decode()}#{profile.get('title', name)}")
-
-    if not args.dry_run:
-        PROFILES.write_text(json.dumps(profiles, indent=2, ensure_ascii=False) + '\n')
+            print(f"{name}:\n  {url}\n  sub://{base64.b64encode(url.encode()).decode()}#{title}")
 
 
 if __name__ == '__main__':

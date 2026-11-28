@@ -24,7 +24,7 @@ OpenAI и Claude должны видеть только закреплённый
 | Папка | Назначение |
 | --- | --- |
 | `profiles/` | Что мы хотим получить: состав входов и маршруты, базовые правила, списки серверов подписок, локальные секреты |
-| `tools/` | Сборка, проверка и публикация профилей; диагностика цепочки `netcheck.py`, пробы входов и выхода |
+| `tools/` | Обновление (`refresh.py`), отбор серверов (`survey.py`), диагностика (`netcheck.py`), сборщики и пробы |
 | `.claude/skills/` | Скиллы Claude Code для этого репозитория |
 | `mac-guards/` | Watcher и системный kill switch на Mac |
 | `mac-status/` | AI Network — монитор в строке меню, только просмотр |
@@ -48,19 +48,35 @@ OpenAI и Claude должны видеть только закреплённый
 
 Запускать из корня репозитория.
 
+Обновление — два разных действия:
+
+```sh
+uv run tools/refresh.py            # техническое: свежие ключи для тех же серверов; собрать, проверить, показать отличия
+uv run tools/refresh.py --publish  # то же и опубликовать то, что прошло проверку
+uv run tools/survey.py             # логическое: замерить все серверы подписок и предложить состав
+uv run tools/survey.py --chain     # плюс цепочка через ISP для AI-входов (не чаще необходимого)
+```
+
+`refresh.py` не меняет состав серверов и правила: подписки провайдеров — это
+снимки, ключи в них устаревают, и опубликованный профиль перестаёт работать без
+единой правки здесь. Кандидат публикуется, только если основная AI-цепочка через
+него отдаёт закреплённый IP. Каждый запуск остаётся в `out/refresh/<время>/`.
+
+`survey.py` ничего не меняет: он даёт таблицу и предложение, а состав в
+`profiles/personal.json` и `profiles/subscriptions.json` правит человек. В Claude
+Code этим занимаются скиллы `/config-refresh` и `/config-tune`.
+
+Отдельные шаги, если нужен только один:
+
 ```sh
 uv run tools/build_personal.py                              # собрать out/artme.conf
-uv run tools/build_personal.py --publish                    # собрать и опубликовать
 uv run tools/build_subscriptions.py --dry-run               # собрать подписки в out/subscriptions/
-uv run tools/build_subscriptions.py --profile artem-public  # собрать и опубликовать одну
-```
-
-Публикация проверяет, что активный аккаунт `gh` совпадает с владельцем гистов.
-Чтобы не переключать аккаунт глобально:
-
-```sh
 GH_TOKEN=$(gh auth token -u artme-dev) uv run tools/build_personal.py --publish
 ```
+
+Гисты принадлежат `artme-dev`. `refresh.py` берёт его токен сам; отдельным
+сборщикам его передают через `GH_TOKEN`, чтобы не переключать аккаунт `gh`
+глобально.
 
 ## Когда сеть не работает
 
@@ -89,9 +105,9 @@ uv run tools/probe_blanc_exits.py Загреб Париж                   # о
 python3 mac-guards/guard.py watch                                # фактический IP для OpenAI и Claude, без закрытия приложений
 ```
 
-`tools/benchmark_entries.py` сравнивает входы по снимку узлов через изолированный
-sing-box; `tools/validate_personal.py` проверяет собранный профиль и вызывается
-сборщиком автоматически. Установка и проверка защиты Mac описаны в
+`tools/validate_personal.py` проверяет собранный профиль и вызывается сборщиком
+автоматически. Общий код лежит в `tools/sources.py` (подписки и снимки) и
+`tools/probing.py` (пробы мимо туннеля и через изолированный sing-box). Установка и проверка защиты Mac описаны в
 [mac-guards/README.md](mac-guards/README.md), сборка монитора — в
 [mac-status/README.md](mac-status/README.md).
 

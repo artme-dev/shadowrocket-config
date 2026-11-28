@@ -20,23 +20,19 @@ chain нужен sing-box. VPN не трогает, профиль не меня
 import argparse
 import concurrent.futures
 import datetime
-import ipaddress
 import json
 import os
 from pathlib import Path
 import re
 import shutil
-import socket
-import ssl
 import struct
-import subprocess
 import sys
-import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-IP_BOUND_IF = getattr(socket, 'IP_BOUND_IF', 25)
+from probing import (STAGES, Sidecar, curl, dns_a, download, measure_chain, measure_entry, physical_interface, prepare_entries,
+                     resolve_outside, seen_ip, sh, socks_route, vpn_interface)
 SLOW_SECONDS = 6.0  # здоровая цепочка через ISP отвечает за 2.5–3.6 с
 STATUS = Path.home() / 'Library/Caches/ai-watch/status.json'
 WATCH_LOG = Path.home() / 'Library/Logs/ai-watch.jsonl'
@@ -47,15 +43,6 @@ TITLES = {'link': 'Физическая сеть (до VPN)', 'live': 'Сейч�
           'fresh': 'Те же входы со свежими ключами из подписки',
           'guards': 'Защита на Mac'}
 MARK = {True: '✓', False: '✗', None: '–', 'warn': '!'}
-
-
-def sh(args, timeout=15):
-    try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(args, 124, '', 'timeout')
-    except FileNotFoundError:
-        return subprocess.CompletedProcess(args, 127, '', 'not found')
 
 
 class Report:
@@ -78,124 +65,6 @@ class Report:
         return [r for r in self.rows if r['layer'] == layer]
 
 
-# ---------- низкоуровневые пробы ----------
-
-def bound_socket(kind, interface):
-    sock = socket.socket(socket.AF_INET, kind)
-    if interface:
-        sock.setsockopt(socket.IPPROTO_IP, IP_BOUND_IF, socket.if_nametoindex(interface))
-    return sock
-
-
-def dns_a(host, server, interface=None, port=53, timeout=3):
-    """Один A-запрос по UDP; interface привязывает сокет мимо туннеля."""
-    query = os.urandom(2) + b'\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00'
-    query += b''.join(bytes([len(part)]) + part.encode() for part in host.split('.')) + b'\x00\x00\x01\x00\x01'
-    with bound_socket(socket.SOCK_DGRAM, interface) as sock:
-        sock.settimeout(timeout)
-        sock.sendto(query, (server, port))
-        data = sock.recvfrom(2048)[0]
-    if data[:2] != query[:2]:
-        return []
-    answers, position = struct.unpack('!H', data[6:8])[0], 12
-    while data[position]:
-        position += data[position] + 1
-    position += 5
-    found = []
-    for _ in range(answers):
-        if data[position] & 0xC0 == 0xC0:
-            position += 2
-        else:
-            while data[position]:
-                position += data[position] + 1
-            position += 1
-        kind, _, _, length = struct.unpack('!HHIH', data[position:position + 10])
-        position += 10
-        if kind == 1 and length == 4:
-            found.append(socket.inet_ntoa(data[position:position + 4]))
-        position += length
-    return found
-
-
-def resolve_outside(host, interface, gateway):
-    """Публичный IPv4 мимо fake-IP DNS Shadowrocket: роутер, затем публичные резолверы."""
-    try:
-        return str(ipaddress.IPv4Address(host))
-    except ValueError:
-        pass
-    for server in [gateway, '77.88.8.8', '1.1.1.1', '8.8.8.8']:
-        if not server:
-            continue
-        try:
-            for address in dns_a(host, server, interface):
-                if ipaddress.ip_address(address).is_global:
-                    return address
-        except (OSError, IndexError, struct.error):
-            continue
-    return None
-
-
-def tcp_connect(address, port, interface, timeout=4):
-    started = time.monotonic()
-    try:
-        with bound_socket(socket.SOCK_STREAM, interface) as sock:
-            sock.settimeout(timeout)
-            sock.connect((address, port))
-        return time.monotonic() - started
-    except OSError:
-        return None
-
-
-def tls_handshake(address, port, name, interface, timeout=6):
-    """Завершается ли TLS-рукопожатие с сервером входа. Сертификат не оцениваем: важен сам ответ."""
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
-    try:
-        with bound_socket(socket.SOCK_STREAM, interface) as sock:
-            sock.settimeout(timeout)
-            sock.connect((address, port))
-            with context.wrap_socket(sock, server_hostname=name):
-                return True
-    except (OSError, ssl.SSLError):
-        return False
-
-
-def curl(url, interface=None, socks=None, resolve=None, connect=5, total=12):
-    """Новое HTTPS-соединение с проверкой TLS. Возвращает код, время и короткое тело."""
-    command = ['/usr/bin/curl', '--silent', '--show-error', '--proto', '=https',
-               '--connect-timeout', str(connect), '--max-time', str(total), '--max-filesize', '65536',
-               '--write-out', '\n%{http_code} %{time_total}']
-    # '*' отключает прокси из окружения; с явным SOCKS нужен пустой список исключений.
-    command += ['--noproxy', '', '--socks5-hostname', '127.0.0.1:%d' % socks] if socks else ['--noproxy', '*']
-    if interface:
-        command += ['--interface', interface]
-    if resolve:
-        command += ['--resolve', resolve]
-    result = sh(command + [url], timeout=total + 3)
-    body, _, tail = result.stdout.rpartition('\n')
-    parts = tail.split()
-    http = int(parts[0]) if len(parts) == 2 and parts[0].isdigit() else 0
-    return {'rc': result.returncode, 'http': http, 'seconds': float(parts[1]) if len(parts) == 2 else 0.0, 'body': body}
-
-
-def seen_ip(response):
-    """IP из /cdn-cgi/trace или из тела сервиса «покажи мой IP»."""
-    if response['rc'] or response['http'] != 200:
-        return None
-    fields = dict(line.split('=', 1) for line in response['body'].splitlines() if '=' in line)
-    candidate = fields.get('ip', response['body'].strip())
-    try:
-        return str(ipaddress.ip_address(candidate))
-    except ValueError:
-        return None
-
-
-def trace_place(response):
-    fields = dict(line.split('=', 1) for line in response['body'].splitlines() if '=' in line)
-    return ' '.join(x for x in (fields.get('loc'), fields.get('colo')) if x)
-
-
 # ---------- что проверяем ----------
 
 def load_chain():
@@ -214,19 +83,6 @@ def load_chain():
     expected = {route: exits['ISP-' + route]['server'] for route in ('OPENAI', 'CLAUDE') if 'ISP-' + route in exits}
     return {'settings': settings, 'entries': entries, 'exits': exits, 'isp_entries': isp_entries,
             'expected': expected, 'source': candidate, 'built': path.stat().st_mtime}
-
-
-def physical_interface():
-    text = sh(['/usr/sbin/scutil', '--nwi']).stdout.split('IPv6 network interface information')[0]
-    for name, address in re.findall(r'^\s+(\w+) : flags.*\n\s+address\s+: (\S+)', text, flags=re.M):
-        if not name.startswith(('utun', 'ipsec', 'ppp', 'lo')):
-            return name, address
-    return None, None
-
-
-def vpn_interface():
-    match = re.search(r'interface:\s*(utun\d+)\b', sh(['/sbin/route', '-n', 'get', 'default']).stdout)
-    return match.group(1) if match else None
 
 
 def check_link(report, context):
@@ -315,122 +171,38 @@ def check_live(report, context):
     report.add('live', 'UDP через цепочку (голос)', good, 'ответ получен' if good else 'нет ответа', seconds if good else None)
 
 
-class Sidecar:
-    """Изолированный sing-box: каждый вход и каждая цепочка на своём локальном SOCKS-порту."""
-
-    def __init__(self, routes):
-        self.routes, self.ports, self.process, self.folder = routes, {}, None, None
-
-    def __enter__(self):
-        self.folder = tempfile.TemporaryDirectory()
-        reserved, inbounds, outbounds, rules = [], [], [], []
-        for tag, outbound in self.routes.items():
-            listener = socket.socket()
-            listener.bind(('127.0.0.1', 0))
-            reserved.append(listener)
-            self.ports[tag] = listener.getsockname()[1]
-            inbounds.append({'type': 'socks', 'tag': 'in-' + tag, 'listen': '127.0.0.1', 'listen_port': self.ports[tag]})
-            outbounds.append(dict(outbound, tag=tag))
-            rules.append({'inbound': ['in-' + tag], 'action': 'route', 'outbound': tag})
-        config = Path(self.folder.name) / 'sidecar.json'
-        descriptor = os.open(config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(descriptor, 'w') as stream:
-            json.dump({'log': {'level': 'error'}, 'inbounds': inbounds, 'outbounds': outbounds, 'route': {'rules': rules}}, stream)
-        for listener in reserved:
-            listener.close()
-        if sh(['sing-box', 'check', '-c', str(config)]).returncode:
-            self.folder.cleanup()
-            raise ValueError('sing-box отклонил проверочную конфигурацию')
-        self.process = subprocess.Popen(['sing-box', 'run', '-c', str(config)],
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        deadline = time.monotonic() + 6
-        for port in self.ports.values():
-            while True:
-                if self.process.poll() is not None or time.monotonic() > deadline:
-                    self.__exit__()
-                    raise ValueError('sing-box не поднял локальные порты')
-                with socket.socket() as connection:
-                    if connection.connect_ex(('127.0.0.1', port)) == 0:
-                        break
-                time.sleep(0.05)
-        return self
-
-    def __exit__(self, *_):
-        if self.process and self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-        self.folder.cleanup()
-
-
 def entry_outbounds(report, layer, entries, context):
     """Конфигурация sing-box для входов, привязанных к физическому интерфейсу."""
-    from benchmark_entries import outbound
-    ready = {}
-    for name, node in entries.items():
-        address = resolve_outside(node['server'], context['interface'], context.get('gateway'))
-        if not address:
-            report.add(layer, name, False, 'имя сервера больше не существует в DNS', entry=name, stage='dns')
-            continue
-        pinned = dict(node, server=address, servername=node.get('servername', node.get('sni', node['server'])))
-        try:
-            ready[name] = (outbound(pinned, name, context['interface']), address, node['port'], pinned['servername'])
-        except (ValueError, KeyError, OSError):
-            report.add(layer, name, False, 'протокол входа не поддержан проверкой', entry=name, stage='config')
+    ready, failed = prepare_entries(entries, context['interface'], context.get('gateway'))
+    for name, stage in failed.items():
+        report.add(layer, name, False, STAGES[stage], entry=name, stage=stage)
     return ready
 
 
 def probe_entries(report, layer, ready, sidecar, context):
-    def one(name):
-        _, address, port, sni = ready[name]
-        samples = [curl('https://www.cloudflare.com/cdn-cgi/trace', socks=sidecar.ports[name], total=10) for _ in range(2)]
-        tcp = tcp_connect(address, port, context['interface'])
-        # Этап отказа уточняем только для неработающего входа, чтобы не делать лишних соединений.
-        tls = tls_handshake(address, port, sni, context['interface']) if tcp is not None and not any(map(seen_ip, samples)) else None
-        return name, (tcp, tls), samples
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        results = {name: (tcp, samples) for name, tcp, samples in pool.map(one, ready)}
-    for name in ready:
-        (tcp, tls), samples = results[name]
-        good = [s for s in samples if seen_ip(s)]
-        if good:
-            best = min(good, key=lambda s: s['seconds'])
-            detail = '%d/2, выход %s %s' % (len(good), seen_ip(best), trace_place(best))
-            report.add(layer, name, True if len(good) == 2 else 'warn', detail, best['seconds'], entry=name, passed=len(good))
+        results = dict(zip(ready, pool.map(lambda name: measure_entry(sidecar.ports[name], ready[name], context['interface']), ready)))
+    for name, record in results.items():
+        if record['stage'] == 'ok':
+            detail = '%d/%d, выход %s %s' % (record['passed'], record['rounds'], record['ips'][0], record['place'])
+            report.add(layer, name, True if record['passed'] == record['rounds'] else 'warn', detail, record['best'],
+                       entry=name, passed=record['passed'])
         else:
-            if tcp is None:
-                stage, detail = 'tcp', 'сервер недоступен: TCP-соединение не устанавливается'
-            elif tls is False:
-                stage, detail = 'tls', 'TCP проходит, TLS-рукопожатие не завершается: блокировка по пути или сервер выключен'
-            else:
-                stage, detail = 'tunnel', 'сервер отвечает, но туннель не поднимается: ключи или параметры узла устарели'
-            report.add(layer, name, False, detail, entry=name, passed=0, stage=stage)
+            report.add(layer, name, False, STAGES[record['stage']], entry=name, passed=0, stage=record['stage'])
 
 
 def probe_chain(report, entry, tag, sidecar, expected, label=None):
-    """Три последовательных запроса через вход и ISP; каждый обязан показать закреплённый IP."""
-    passed, slowest, wrong = 0, 0.0, None
-    targets = ('www.cloudflare.com', 'chatgpt.com', 'api.anthropic.com')
-    for host in targets:
-        response = curl('https://%s/cdn-cgi/trace' % host, socks=sidecar.ports[tag], connect=8, total=15)
-        observed = seen_ip(response)
-        if observed == expected:
-            passed += 1
-            slowest = max(slowest, response['seconds'])
-        elif observed:
-            wrong = observed
-    name = label or '%s → ISP' % entry
-    if wrong:
-        report.add('chain', name, False, 'ISP вернул другой IP: %s вместо %s' % (wrong, expected), entry=entry, passed=passed)
-    elif passed == len(targets):
+    record = measure_chain(sidecar.ports[tag], expected)
+    name, slowest = label or '%s → ISP' % entry, max(record['seconds'] or [0.0])
+    if record['wrong']:
+        report.add('chain', name, False, 'ISP вернул другой IP: %s вместо %s' % (record['wrong'], expected), entry=entry, passed=record['passed'])
+    elif record['ok']:
         slow = slowest > SLOW_SECONDS
         report.add('chain', name, 'warn' if slow else True,
-                   '3/3 с закреплённым IP' + (', медленно' if slow else ''), slowest, entry=entry, passed=passed, slow=slow)
+                   '3/3 с закреплённым IP' + (', медленно' if slow else ''), slowest, entry=entry, passed=record['passed'], slow=slow)
     else:
-        report.add('chain', name, False, '%d/3 запросов прошло' % passed, entry=entry, passed=passed)
-    return passed == len(targets)
+        report.add('chain', name, False, '%d/%d запросов прошло' % (record['passed'], record['total']), entry=entry, passed=record['passed'])
+    return record['ok']
 
 
 def check_isolated(report, context, want_entries, want_chain, deep, exit_direct):
@@ -449,13 +221,11 @@ def check_isolated(report, context, want_entries, want_chain, deep, exit_direct)
     expected = exit_node['server'] if exit_node else None
     routes = {name: value[0] for name, value in ready.items()}
     if want_chain and exit_node:
-        socks = {'type': 'socks', 'version': '5', 'server': exit_node['server'], 'server_port': exit_node['port'],
-                 'username': exit_node['username'], 'password': exit_node['password']}
         for name in chain['isp_entries']:
             if name in ready:
-                routes['chain:' + name] = dict(socks, detour=name)
+                routes['chain:' + name] = socks_route(exit_node, detour=name)
         if exit_direct:
-            routes['chain:direct'] = dict(socks, bind_interface=context['interface'])
+            routes['chain:direct'] = socks_route(exit_node, bind_interface=context['interface'])
     if not routes:
         return
     with Sidecar(routes) as sidecar:
@@ -476,14 +246,9 @@ def check_isolated(report, context, want_entries, want_chain, deep, exit_direct)
         if exit_direct:
             probe_chain(report, None, 'chain:direct', sidecar, expected, label='ISP напрямую, без VPN')
         if deep and primary_ok:
-            tag = 'chain:' + chain['isp_entries'][0]
-            response = sh(['/usr/bin/curl', '--silent', '--noproxy', '', '--socks5-hostname', '127.0.0.1:%d' % sidecar.ports[tag],
-                           '--connect-timeout', '8', '--max-time', '30', '--output', '/dev/null',
-                           '--write-out', '%{http_code} %{size_download} %{time_total}',
-                           'https://speed.cloudflare.com/__down?bytes=1000000'], timeout=34).stdout.split()
-            good = len(response) == 3 and response[0] == '200' and response[1] == '1000000'
-            report.add('chain', 'Загрузка 1 МБ через цепочку', good, 'получено полностью' if good else 'оборвалась или таймаут',
-                       float(response[2]) if good else None)
+            result = download(sidecar.ports['chain:' + chain['isp_entries'][0]], 1000000)
+            report.add('chain', 'Загрузка 1 МБ через цепочку', result['ok'], 'получено полностью' if result['ok'] else 'оборвалась или таймаут',
+                       result['seconds'] if result['ok'] else None)
 
 
 def check_fresh(report, context):
@@ -494,10 +259,10 @@ def check_fresh(report, context):
     if not specs or not context.get('interface'):
         return
     try:
-        from build_personal import choose, provider_nodes
+        import sources
         secrets = json.loads((ROOT / 'profiles/secrets.local.json').read_text())
-        sources = {p: provider_nodes(p, secrets['providers'][p]) for p in sorted({s['provider'] for s in specs})}
-        fresh = {s['name']: choose(sources[s['provider']], s) for s in specs}
+        fetched = {p: sources.fetch(p, secrets['providers'][p]) for p in sorted({s['provider'] for s in specs})}
+        fresh = {s['name']: sources.choose(fetched[s['provider']], s) for s in specs}
     except ImportError:
         report.add('fresh', 'Свежая подписка', None, 'нет pyyaml: запусти «uv run tools/netcheck.py»')
         return

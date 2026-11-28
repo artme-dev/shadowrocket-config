@@ -15,33 +15,15 @@ import argparse
 from copy import deepcopy
 import json
 import ipaddress
-import os
 from pathlib import Path
 import re
 import subprocess
-import urllib.request
+
+import sources
+from sources import choose, private_write
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUTES = ('OPENAI', 'CLAUDE', 'OTHER')
-
-
-def private_write(path, text):
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.fchmod(descriptor, 0o600)
-    with os.fdopen(descriptor, 'w') as stream:
-        stream.write(text)
-
-
-def provider_nodes(provider, url):
-    import yaml
-    agent = 'clash.meta' if provider == 'blanc' else 'Shadowrocket'
-    request = urllib.request.Request(url, headers={'User-Agent': agent})
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return yaml.safe_load(response.read())['proxies']
-    except Exception as exc:
-        raise ValueError(f'Cannot fetch {provider} subscription ({type(exc).__name__}); private URL hidden') from None
 
 
 def atom(value):
@@ -51,29 +33,6 @@ def atom(value):
     if not text or any(char in text for char in ',"#;') or text != text.strip():
         return json.dumps(text, ensure_ascii=False)
     return text
-
-
-def choose(source, wanted):
-    candidates = []
-    for node in source:
-        if node.get('type') != wanted['protocol']:
-            continue
-        if wanted['provider'] == 'blanc':
-            matched = node['name'].split(',', 1)[0].endswith(' ' + wanted['server'])
-        else:
-            matched = any(f" {label} {wanted['server']} (" in node['name']
-                          for label in ('xeovo', 'xeo'))
-            if node['type'] == 'vless':
-                matched = matched and 'ws-opts' in node
-        if matched:
-            candidates.append(node)
-    if not candidates:
-        raise ValueError(f'No compatible source node for {wanted["name"]}')
-    node = deepcopy(candidates[0])
-    node['name'] = wanted['name']
-    if any(node.get(key) for key in ('chain', 'dialer-proxy', 'underlying-proxy')):
-        raise ValueError('An entry node already contains a chain')
-    return node
 
 
 def proxy_line(node):
@@ -297,6 +256,73 @@ def gh(*args):
     return result.stdout
 
 
+def build(output, sources_dir=None, settings_path=None, base_path=None, filename='artme.conf'):
+    """Assemble and validate the profile into output. Returns what a publication needs."""
+    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]{0,75}\.conf', filename):
+        raise ValueError('Invalid config filename')
+    output = Path(output).resolve()
+    if output != ROOT / 'out' and ROOT / 'out' not in output.parents:
+        raise ValueError('Complete private profiles must be written under ignored out/')
+    settings = json.loads(Path(settings_path or ROOT / 'profiles/personal.json').read_text())
+    secrets = json.loads((ROOT / 'profiles/secrets.local.json').read_text())
+    target = json.loads((ROOT / 'profiles/publish.local.json').read_text())
+    update_url = f"https://gist.githubusercontent.com/{target['owner']}/{target['gist']}/raw/{filename}"
+    providers = sorted({node['provider'] for node in settings['servers'] if not node.get('pinned')})
+    if sources_dir:
+        fetched, voice = sources.load(Path(sources_dir), providers)
+    else:
+        fetched = {provider: sources.fetch(provider, secrets['providers'][provider]) for provider in providers}
+        voice = sources.fetch_voice()
+    base = Path(base_path or ROOT / 'profiles/base.conf').read_text()
+    body, nodes = assemble(base, settings, secrets, fetched,
+                           update_url, (ROOT / 'profiles/zoom.list').read_text(), voice)
+    from validate_personal import validate_body
+    validation = validate_body(body, settings, voice, base)
+    private_write(output / 'semantic-validation.private.json', json.dumps(validation, indent=2) + '\n')
+    private_write(output / filename, body)
+    private_write(output / 'artme-nodes.json', json.dumps(nodes, ensure_ascii=False, indent=2) + '\n')
+    return {'body': body, 'nodes': nodes, 'settings': settings, 'validation': validation, 'filename': filename,
+            'output': output, 'target': target, 'update_url': update_url}
+
+
+def publish(built):
+    """Replace the profile in the existing secret Gist and verify the stored bytes."""
+    body, filename, output, target = built['body'], built['filename'], built['output'], built['target']
+    owner, gist = target['owner'], target['gist']
+    if gh('api', 'user', '--jq', '.login').strip() != owner:
+        raise ValueError('Unexpected GitHub account')
+    metadata = json.loads(gh('api', f'gists/{gist}'))
+    if metadata['public'] or metadata['owner']['login'] != owner:
+        raise ValueError('Target must be the existing secret personal Gist owned by the expected account')
+    private_write(output / 'publication-before.private.json', json.dumps(metadata))
+    contents = {filename: body}
+    if filename == 'artme.conf':
+        aliases = target.get('aliases', [])
+        if not isinstance(aliases, list) or len(aliases) > 5:
+            raise ValueError('Invalid publication aliases')
+        for alias in aliases:
+            if not isinstance(alias, str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]{0,75}\.conf', alias) or alias == filename or alias not in metadata['files']:
+                raise ValueError('Alias must be a distinct existing config in the same personal Gist')
+            contents[alias] = body
+    payload = output / 'publish-artme.json'
+    private_write(payload, json.dumps({'files': {name: {'content': content} for name, content in contents.items()}}))
+    gh('api', '--method', 'PATCH', f'gists/{gist}', '--input', str(payload), '--silent')
+    # Verify the exact stored file without displaying its contents or changing other Gist files.
+    after = json.loads(gh('api', f'gists/{gist}'))
+    for name, previous in metadata['files'].items():
+        if name not in contents and after['files'].get(name, {}).get('content') != previous.get('content'):
+            raise ValueError('An unrelated publication file changed')
+    for name, content in contents.items():
+        stored = after['files'][name]
+        if stored.get('truncated') or stored['content'] != content:
+            raise ValueError('Published file could not be verified byte-for-byte')
+    private_write(output / 'artme-url.txt', built['update_url'] + '\n')
+    if filename == 'artme.conf':
+        # What devices actually download; later local builds must not overwrite this record.
+        private_write(ROOT / 'out/published/artme.conf', body)
+        private_write(ROOT / 'out/published/artme-nodes.json', json.dumps(built['nodes'], ensure_ascii=False, indent=2) + '\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--publish', action='store_true')
@@ -306,70 +332,11 @@ def main():
     parser.add_argument('--filename', default='artme.conf', help='Separate .conf filename for a reviewable candidate')
     parser.add_argument('--output-dir', type=Path, default=ROOT / 'out')
     args = parser.parse_args()
-    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]{0,75}\.conf', args.filename):
-        raise ValueError('Invalid config filename')
-    output = args.output_dir.resolve()
-    if output != ROOT / 'out' and ROOT / 'out' not in output.parents:
-        raise ValueError('Complete private profiles must be written under ignored out/')
-    settings = json.loads(args.settings.read_text())
-    secrets = json.loads((ROOT / 'profiles/secrets.local.json').read_text())
-    target = json.loads((ROOT / 'profiles/publish.local.json').read_text())
-    owner, gist = target['owner'], target['gist']
-    update_url = f'https://gist.githubusercontent.com/{owner}/{gist}/raw/{args.filename}'
-    providers = {node['provider'] for node in settings['servers'] if not node.get('pinned')}
-    if args.sources_dir:
-        sources = {provider: json.loads((args.sources_dir / (provider + '-source.json')).read_text()) for provider in sorted(providers)}
-    else:
-        sources = {provider: provider_nodes(provider, secrets['providers'][provider]) for provider in sorted(providers)}
-    if args.sources_dir:
-        voice = json.loads((args.sources_dir / 'chatgpt-voice.json').read_text())
-    else:
-        with urllib.request.urlopen('https://openai.com/chatgpt-voice.json', timeout=30) as response:
-            voice = json.loads(response.read())
-    base = args.base.read_text()
-    body, nodes = assemble(base, settings, secrets, sources,
-                           update_url, (ROOT / 'profiles/zoom.list').read_text(), voice)
-    from validate_personal import validate_body
-    validation = validate_body(body, settings, voice, base)
-    private_write(output / 'semantic-validation.private.json', json.dumps(validation, indent=2) + '\n')
-    path = output / args.filename
-    private_write(path, body)
-    private_write(output / 'artme-nodes.json', json.dumps(nodes, ensure_ascii=False, indent=2) + '\n')
-    print(f'Complete {args.filename} assembled: {len(settings["servers"])} entries, {len(nodes) - len(settings["servers"])} exits. Secrets hidden.')
+    built = build(args.output_dir, args.sources_dir, args.settings, args.base, args.filename)
+    entries = len(built['settings']['servers'])
+    print(f'Complete {args.filename} assembled: {entries} entries, {len(built["nodes"]) - entries} exits. Secrets hidden.')
     if args.publish:
-        if gh('api', 'user', '--jq', '.login').strip() != owner:
-            raise ValueError('Unexpected GitHub account')
-        metadata = json.loads(gh('api', f'gists/{gist}'))
-        if metadata['public'] or metadata['owner']['login'] != owner:
-            raise ValueError('Target must be the existing secret personal Gist owned by the expected account')
-        private_write(output / 'publication-before.private.json', json.dumps(metadata))
-        contents = {args.filename: body}
-        if args.filename == 'artme.conf':
-            aliases = target.get('aliases', [])
-            if not isinstance(aliases, list) or len(aliases) > 5:
-                raise ValueError('Invalid publication aliases')
-            for alias in aliases:
-                if not isinstance(alias, str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]{0,75}\.conf', alias) or alias == args.filename or alias not in metadata['files']:
-                    raise ValueError('Alias must be a distinct existing config in the same personal Gist')
-                contents[alias] = body
-        payload = output / 'publish-artme.json'
-        private_write(payload, json.dumps({'files': {name: {'content': content} for name, content in contents.items()}}))
-        gh('api', '--method', 'PATCH', f'gists/{gist}', '--input', str(payload), '--silent')
-        # Verify the exact stored file without displaying its contents or changing other Gist files.
-        after = json.loads(gh('api', f'gists/{gist}'))
-        stored = after['files'][args.filename]
-        for name, previous in metadata['files'].items():
-            if name not in contents and after['files'].get(name, {}).get('content') != previous.get('content'):
-                raise ValueError('An unrelated publication file changed')
-        for name, content in contents.items():
-            stored = after['files'][name]
-            if stored.get('truncated') or stored['content'] != content:
-                raise ValueError('Published file could not be verified byte-for-byte')
-        private_write(output / 'artme-url.txt', update_url + '\n')
-        if args.filename == 'artme.conf':
-            # What devices actually download; later local builds must not overwrite this record.
-            private_write(ROOT / 'out/published/artme.conf', body)
-            private_write(ROOT / 'out/published/artme-nodes.json', json.dumps(nodes, ensure_ascii=False, indent=2) + '\n')
+        publish(built)
         print(f'Published and verified {args.filename} in existing secret personal Gist. Other files unchanged.')
 
 

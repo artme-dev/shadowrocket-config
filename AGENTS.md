@@ -26,6 +26,11 @@ GitHub remote of this repository is public.
 - Gists belong to `artme-dev`, which is usually not the active `gh` account. Prefix
   publishing commands with `GH_TOKEN=$(gh auth token -u artme-dev)` instead of
   switching the global account.
+- Updating has two meanings. `tools/refresh.py` renews keys for the servers already
+  chosen and publishes only a candidate whose AI chain shows the fixed exit.
+  `tools/survey.py` measures servers to change the pool itself; that choice is the
+  user's. Publishing changes what every device downloads: confirm it unless the
+  user asked for it or it is their scheduled refresh.
 - For "the network is broken" start with `python3 tools/netcheck.py`: it probes each
   link read-only and names the earliest broken one. It needs no VPN change.
 - Record the time, route, target, expected exit, timings and sample count for

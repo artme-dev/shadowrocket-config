@@ -13,7 +13,7 @@ import struct
 import time
 from pathlib import Path
 
-from build_personal import private_write
+from sources import private_write
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = [

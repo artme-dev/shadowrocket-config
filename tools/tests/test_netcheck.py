@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import netcheck
+import probing
 
 EXIT = '203.0.113.7'
 HOME = '198.51.100.20'
@@ -130,8 +131,8 @@ class ParsingTests(unittest.TestCase):
                 cname = b'\xc0\x0c' + struct.pack('!HHIH', 5, 1, 60, 4) + b'\x01a\xc0\x0c'
                 address = b'\xc0\x0c' + struct.pack('!HHIH', 1, 1, 60, 4) + bytes([203, 0, 113, 7])
                 return self.query[:2] + b'\x81\x80\x00\x01\x00\x02\x00\x00\x00\x00' + question + cname + address, None
-        with patch.object(netcheck, 'bound_socket', return_value=FakeSocket()):
-            self.assertEqual(netcheck.dns_a('example.com', '192.0.2.53'), [EXIT])
+        with patch.object(probing, 'bound_socket', return_value=FakeSocket()):
+            self.assertEqual(probing.dns_a('example.com', '192.0.2.53'), [EXIT])
 
 
 if __name__ == '__main__':
