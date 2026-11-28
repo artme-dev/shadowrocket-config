@@ -61,7 +61,7 @@ DIRECT → сайт напрямую
 |---|---|
 | `personal.json` | Серверы, приоритет AUTO, исходный ручной выбор, ISP для категорий |
 | `secrets.local.json` | URLs подписок, проверенные узлы Durev и Xeovo в `pinned_nodes`, `exits.<ключ>.server/port/username/password`; Git игнорирует |
-| `publish.local.json` | `owner`, `gist` персональной публикации; Git игнорирует |
+| `publish.local.json` | `owner`, `gist` персональной публикации и `subscriptions` — ID гистов подписок; Git игнорирует |
 | `base.conf` | Базовые DNS и правила; это прежний профиль, не полный персональный файл |
 | `zoom.list` | IP-диапазоны Zoom, встраиваются в профиль |
 | `subscriptions.json` | Состав подписок «только серверы», см. раздел ниже |
@@ -200,13 +200,15 @@ uv run tools/build_subscriptions.py --dry-run               # собрать в 
 uv run tools/build_subscriptions.py --profile artem-public  # опубликовать одну
 ```
 
-- Состав задаёт `subscriptions.json`: `title` — название в Shadowrocket, `gist` —
-  ID гиста (`null` создаст новый и запишет ID обратно), `servers` — серверы вида
-  `blanc:<город>`, например `blanc:Стокгольм`.
+- Состав задаёт `subscriptions.json`: `title` — название в Shadowrocket, `servers` —
+  серверы вида `blanc:<город>`, например `blanc:Стокгольм`.
+- ID гиста каждой подписки лежит в `publish.local.json` (`subscriptions`), а не в
+  Git: зная его, подписку с ключами может скачать кто угодно.
 - Ссылка подписки Blanc берётся из `secrets.local.json` (`providers.blanc`), та же,
   что у персональной сборки.
 - Заменить сервер — поправить `servers` и опубликовать. Новый человек — добавить
-  подписку с `"gist": null`, опубликовать и отдать напечатанную `sub://`-ссылку.
+  подписку в `subscriptions.json`, опубликовать (гист создастся сам, его ID
+  запишется в `publish.local.json`) и отдать напечатанную `sub://`-ссылку.
 - В `artem-public` не больше одного сервера на страну.
 - Blanc обновляет ключи сам, поэтому опубликованный снимок устаревает: если
   серверы подписки перестали работать, пересобрать и опубликовать заново.

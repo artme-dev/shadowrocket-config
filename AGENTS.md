@@ -4,7 +4,7 @@ Start with [the handoff](docs/HANDOFF.md), then open the relevant profile, guard
 or incident notes. The [README](README.md) maps the layout and commands. The
 GitHub remote of this repository is public.
 
-- Keep account credentials, private subscription and Gist URLs, complete generated
+- Keep account credentials, private subscription and Gist URLs or IDs, complete generated
   profiles, raw logs, and screenshots out of Git. Use the ignored `out/` directory
   for local evidence. Keep incident summaries safe to publish.
 - `profiles/` holds the inputs: `personal.json` (entries, routes), `base.conf`

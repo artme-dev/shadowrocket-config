@@ -8,8 +8,8 @@ uv run tools/build_subscriptions.py --dry-run               — собрать �
 uv run tools/build_subscriptions.py --profile artem-public  — собрать и опубликовать одну
 uv run tools/build_subscriptions.py                         — собрать и опубликовать все
 
-Вход: profiles/subscriptions.json (какие серверы в какой подписке) и ссылка Blanc
-из profiles/secrets.local.json. Результат содержит ключи и пишется только в игнорируемый out/.
+Вход: profiles/subscriptions.json (какие серверы в какой подписке), ссылка Blanc из
+profiles/secrets.local.json и ID гистов из profiles/publish.local.json. Результат содержит ключи и пишется только в игнорируемый out/.
 """
 import argparse
 import base64
@@ -22,6 +22,7 @@ from sources import private_write
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / 'profiles/subscriptions.json'
+TARGET = ROOT / 'profiles/publish.local.json'
 GIST_FILE = 'sub.yml'
 
 
@@ -74,19 +75,21 @@ def publish(built: dict[str, dict]) -> dict[str, str]:
     """Залить собранные подписки в их гисты. Возвращает имя → raw-ссылка."""
     # Гисты принадлежат тому же аккаунту, что и персональный профиль; чужой активный
     # аккаунт gh создал бы новый гист с ключами не там.
-    owner = json.loads((ROOT / 'profiles/publish.local.json').read_text())['owner']
+    target = json.loads(TARGET.read_text())
+    owner = target['owner']
     if gh('api', 'user', '--jq', '.login') != owner:
         raise ValueError('Unexpected GitHub account')
-    profiles = json.loads(PROFILES.read_text())
+    gists = target.setdefault('subscriptions', {})
     urls = {}
     for name, item in built.items():
-        gist = profiles[name]['gist']
+        gist = gists.get(name)
         if gist:
             gh('gist', 'edit', gist, '--filename', GIST_FILE, str(item['path']))
         else:
             created = gh('gist', 'create', '--desc', f'sub {name}', '--filename', GIST_FILE, '-', stdin=item['path'].read_text())
-            profiles[name]['gist'] = gist = created.rstrip('/').rsplit('/', 1)[1]
-            PROFILES.write_text(json.dumps(profiles, indent=2, ensure_ascii=False) + '\n')
+            gists[name] = gist = created.rstrip('/').rsplit('/', 1)[1]
+            # ID секретного гиста — это и есть ссылка на подписку, поэтому он живёт вне Git.
+            private_write(TARGET, json.dumps(target, indent=2, ensure_ascii=False) + '\n')
         stored = json.loads(gh('api', f'gists/{gist}'))['files'][GIST_FILE]
         if stored.get('truncated') or stored['content'] != item['path'].read_text():
             raise ValueError(f'Published subscription {name} could not be verified byte-for-byte')

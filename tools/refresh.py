@@ -291,9 +291,8 @@ def main():
                             for key, value in drift.items()))
         report['personal'] = {**{k: v for k, v in checks['personal'].items() if k != 'chains'}, 'diff': diff, 'guard_drift': drift,
                               'sha256': personal['validation']['sha256'], 'published': False}
-    profiles = json.loads(build_subscriptions.PROFILES.read_text())
     for name, item in (subscriptions or {}).items():
-        gist = profiles[name]['gist']
+        gist = target.get('subscriptions', {}).get(name)
         old = published_text(ROOT / 'out/published/subscriptions' / (name + '.yml'), gist, build_subscriptions.GIST_FILE) if gist else None
         diff = subscription_diff(old, item['nodes'])
         if not diff['baseline']:
