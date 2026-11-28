@@ -275,6 +275,29 @@ def check_fresh(report, context):
             probe_entries(report, 'fresh', ready, sidecar, context)
 
 
+def check_freshness(report, uid):
+    """Снимок подписок стареет сам по себе: показываем возраст публикации и работает ли расписание."""
+    scheduled = sh(['/bin/launchctl', 'print', 'gui/%s/com.local.custom-network-refresh' % uid]).returncode == 0
+    published = None
+    history = ROOT / 'out/refresh/history.jsonl'
+    if history.is_file():
+        for line in history.read_text().splitlines():
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            if item.get('personal_published'):
+                published = datetime.datetime.fromisoformat(item['at'])
+    if published is None:
+        report.add('guards', 'Возраст профиля', None, 'публикаций через refresh.py ещё не было')
+    else:
+        hours = (datetime.datetime.now().astimezone() - published).total_seconds() / 3600
+        report.add('guards', 'Возраст профиля', True if hours < 36 else 'warn',
+                   'опубликован %.0f ч назад%s' % (hours, '' if hours < 36 else ' — пора обновить: uv run tools/refresh.py --publish'))
+    report.add('guards', 'Ночное обновление', True if scheduled else None,
+               'расписание загружено' if scheduled else 'не включено: nightly/enable.sh')
+
+
 def check_guards(report, context):
     uid = str(os.getuid())
     agent = sh(['/bin/launchctl', 'print', 'gui/%s/com.local.ai-watch' % uid])
@@ -298,6 +321,7 @@ def check_guards(report, context):
     daemon = sh(['/bin/launchctl', 'print', 'system/com.local.artme-ai-guard'])
     report.add('guards', 'Kill switch (LaunchDaemon)', daemon.returncode == 0,
                'загружен; счётчики PF проверяет mac-guards/verify.sh (sudo)' if daemon.returncode == 0 else 'не загружен: mac-guards/enable.sh')
+    check_freshness(report, uid)
     policy = ROOT / 'out/mac-guards/policy.json'
     if policy.is_file() and context['chain']['expected']:
         guarded = {k: v['expected_ip'] for k, v in json.loads(policy.read_text())['services'].items()}

@@ -74,6 +74,12 @@ the one that counts: read its output, not the earlier one.
   `mac-guards/enable.sh`. Until then protection is narrower than the profile, but
   nothing is broken.
 
+The same pipeline runs unattended every night when `nightly/enable.sh` has been
+run: `python3 tools/netcheck.py guards` shows whether the schedule is loaded and
+how old the published profile is, and `~/Library/Logs/custom-network-refresh.log`
+holds the output of each run. A manual refresh is still the right tool after an
+edit under `profiles/` or when the night run reported a failure.
+
 A refresh changes no tracked files, so there is nothing to commit. If you edited
 `profiles/` as part of the request, commit that separately from the publication.
 
