@@ -1,0 +1,27 @@
+{
+  "artem-public": {
+    "title": "artem-public",
+    "gist": null,
+    "servers": [
+      "blanc:Франкфурт-на-Майне",
+      "blanc:Амстердам",
+      "blanc:Стокгольм",
+      "blanc:Оулу",
+      "blanc:Варшава",
+      "blanc:Лондон",
+      "blanc:Вена",
+      "blanc:Стамбул",
+      "blanc:Алматы",
+      "blanc:Нью-Йорк"
+    ]
+  },
+  "artem-personal": {
+    "title": "artem-personal",
+    "gist": null,
+    "servers": [
+      "blanc:Алматы",
+      "blanc:Нью-Йорк",
+      "blanc:Франкфурт-на-Майне"
+    ]
+  }
+}
