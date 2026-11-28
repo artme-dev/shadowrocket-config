@@ -99,7 +99,7 @@ Edit `profiles/personal.json`:
 - Entries marked `"pinned": true` are frozen copies in
   `profiles/secrets.local.json` and never refresh. Prefer subscription-backed
   entries; when removing a pinned entry, leave its secret in place unless the
-  user asks to clean it up.
+  user asks to clean it up. No entry is pinned at the moment.
 - Leave `routes` alone. The fixed exit for OpenAI and Claude and their REJECT
   fallback are separate decisions.
 

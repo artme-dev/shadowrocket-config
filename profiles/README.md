@@ -25,7 +25,7 @@ DIRECT → сайт напрямую
 правила обращаются к отдельным OPENAI и CLAUDE, поэтому выбор SERVICE не меняет их.
 
 - `artem-personal`: ручной выбор входа или AUTO, исходно AUTO.
-- `AUTO` перебирает входы обычного VPN по доступности. Порядок — Blanc Zagreb, Durev France, Blanc Paris, Blanc Budapest, Durev Netherlands и Xeovo New York.
+- `AUTO` перебирает входы обычного VPN по доступности. Порядок — Blanc Zagreb, Durev France, Blanc Paris, Blanc Budapest и Durev Netherlands.
 - `ISP-ENTRY` задаёт вход для обеих AI-групп. По умолчанию выбран Blanc Zagreb. Blanc Paris можно выбрать вручную.
 - Оба сервисных узла используют IPRoyal с SOCKS5 UDP и `chain=ISP-ENTRY`.
 - OPENAI и CLAUDE допускают только собственный ISP или REJECT. Запасного VPN/DIRECT
@@ -45,7 +45,7 @@ DIRECT → сайт напрямую
   обхода отсутствующего родителя и неподдерживаемого UDP. Удалён DoT `1.1.1.2`,
   который в нативных логах не проходил проверку сертификата. Проверка TLS не отключается.
   Системный fallback DNS из базы сохранён; полной изоляции DNS эта версия не обещает.
-- `[Proxy]` содержит шесть VPN-входов и два сервисных узла IPRoyal.
+- `[Proxy]` содержит пять VPN-входов и два сервисных узла IPRoyal.
 - `[Proxy Group]` содержит AUTO, artem-personal, ISP-ENTRY, SERVICE, OPENAI, CLAUDE и OTHER.
 - `[Rule]`: официальные голосовые IP OpenAI перед GEOIP, собственные домены сервисов,
   актуальные inbound IP Claude, сохранённые DIRECT-исключения и встроенный Zoom.
@@ -60,7 +60,7 @@ DIRECT → сайт напрямую
 | Файл | Назначение |
 |---|---|
 | `personal.json` | Серверы, приоритет AUTO, исходный ручной выбор, ISP для категорий |
-| `secrets.local.json` | URLs подписок, проверенные узлы Durev и Xeovo в `pinned_nodes`, `exits.<ключ>.server/port/username/password`; Git игнорирует |
+| `secrets.local.json` | URLs подписок, `exits.<ключ>.server/port/username/password`; Git игнорирует |
 | `publish.local.json` | `owner`, `gist` персональной публикации и `subscriptions` — ID гистов подписок; Git игнорирует |
 | `base.conf` | Базовые DNS и правила; это прежний профиль, не полный персональный файл |
 | `zoom.list` | IP-диапазоны Zoom, встраиваются в профиль |
@@ -87,12 +87,14 @@ uv run tools/build_personal.py --publish
 Результат `out/artme.conf` имеет права 600. Публикация проверяет владельца и
 `public=false`, сохраняет прежнее содержимое в `out/publication-before.private.json`,
 обновляет `artme.conf` и заранее перечисленные существующие `aliases`, сверяет
-байты через API и сохранность остальных файлов. Текущий alias `artme-pool-test.conf`
-получает тот же профиль с update-url на основной artme.conf.
+байты через API и сохранность остальных файлов. Каждый alias получает тот же
+профиль с update-url на основной artme.conf: устройство, оставшееся на тестовой
+ссылке, при следующем обновлении переходит на основной профиль. Сейчас так
+зеркалируются `artme-pool-test.conf` и `artme-xhttp-test.conf`.
 URL записывается в `out/artme-url.txt`. Старый телефонный тестовый файл остаётся
 доступен по прежнему адресу для отката. Семейная подписка не затрагивается.
 
-11 ноября 2026 опубликована правка только порядка AUTO: Blanc Amsterdam и Almaty
+Историческая запись. 11 ноября 2026 опубликована правка только порядка AUTO: Blanc Amsterdam и Almaty
 перемещены перед остальными входами; Xeovo оставлен в резерве. В сравнительных
 проверках 9 и 11 ноября Netherlands SS имел большую/нестабильную задержку,
 Germany Trojan не подключался. Это изменение не означает, что остаточная задержка
